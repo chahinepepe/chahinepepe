@@ -1,0 +1,4 @@
+sample_id,sample_type,latitude,longitude,au_ppb,source_report,provenance,notes
+A 204-1,STREAM,-32.7789,149.4183,2230,UNKNOWN - not retrieved,User-supplied (from prospecting app),Coordinates are approximate per task; report reference not yet resolved
+UNKNOWN,STREAM,,,11000,UNKNOWN - not retrieved,User-supplied (from prospecting app),"Described only as ""a second nearby sample ~11000 ppb Au""; exact ID/coords not provided"
+UNKNOWN,STREAM,,,,UNKNOWN - not retrieved,User-supplied (from prospecting app),"App reportedly shows three points; only two have values given above. Third point details unknown"
