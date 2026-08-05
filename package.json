@@ -1,0 +1,21 @@
+{
+  "name": "telegram-task-linear-sync",
+  "version": "1.0.0",
+  "description": "Capture tasks by voice or text in Telegram and sync them straight to your Linear board — auto-routed to the right assignee.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "list-users": "node scripts/list-users.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@linear/sdk": "^89.0.0",
+    "dotenv": "^17.4.2",
+    "grammy": "^1.45.1"
+  },
+  "license": "MIT"
+}
