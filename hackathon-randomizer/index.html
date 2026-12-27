@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hackathon randomizer</title>
+<meta name="claude:search" content="A randomizer that picks the next monthly hackathon project. Press the big red button and chalk formulas fly across a blackboard while a reel spins and slows down on one of ten project ideas, covering AI agents, automation, crypto, games and small paid tools. Each idea shows what you learn, the money angle and how to win. A project picker, spinner, or wheel of projects.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Gochi+Hand&family=Chivo:wght@400;600;800&family=Chivo+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a school blackboard that turns into a launch console.
+   One loud thing (the red button), everything else is chalk on slate. */
+:root {
+  color-scheme: dark;
+  --slate: #17302b;        /* blackboard green */
+  --slate-deep: #0f211e;   /* board shadow, panels */
+  --chalk: #eef0e4;        /* main text */
+  --chalk-dim: #9fb3a8;    /* secondary text */
+  --hazard: #f5c518;       /* warning yellow */
+  --red: #e0261b;          /* the button */
+  --red-dark: #8f120b;
+  --line: rgba(238, 240, 228, 0.16);
+  --font-display: "Bungee", "Impact", "Arial Black", sans-serif;
+  --font-chalk: "Gochi Hand", "Comic Sans MS", cursive;
+  --font-body: "Chivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Chivo Mono", "Menlo", "Consolas", monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--slate);
+  color: var(--chalk);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--hazard); outline-offset: 3px; }
+
+/* ---------- Stage ---------- */
+.stage {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #1f4039 0%, var(--slate) 55%, var(--slate-deep) 100%);
+  border-bottom: 10px solid #6b4a2b; /* chalk tray */
+}
+#fx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.flash {
+  position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none;
+}
+.flash.go { animation: flash 0.7s ease-out; }
+@keyframes flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+
+.stage-inner {
+  position: relative;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.stage.shake .stage-inner { animation: shake 0.09s linear infinite; }
+.stage.shake.hard .stage-inner { animation-duration: 0.05s; }
+@keyframes shake {
+  0% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-5px, 3px) rotate(-0.4deg); }
+  50% { transform: translate(4px, -4px) rotate(0.4deg); }
+  75% { transform: translate(-3px, -2px) rotate(-0.2deg); }
+  100% { transform: translate(5px, 3px) rotate(0.3deg); }
+}
+
+.topline {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--chalk-dim);
+  letter-spacing: 0.04em;
+}
+.sound {
+  background: transparent;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  padding: 6px 10px;
+  color: var(--chalk-dim);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.sound:hover { color: var(--chalk); border-color: var(--chalk-dim); }
+
+h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(30px, 7vw, 60px);
+  line-height: 1.02;
+  text-align: center;
+  text-wrap: balance;
+  letter-spacing: 0.01em;
+}
+h1 span { color: var(--hazard); }
+.sub {
+  margin: 0;
+  font-family: var(--font-chalk);
+  font-size: clamp(19px, 3.4vw, 25px);
+  color: var(--chalk-dim);
+  text-align: center;
+  transform: rotate(-1deg);
+}
+
+/* ---------- Reel ---------- */
+.reel {
+  width: 100%;
+  border: 3px solid var(--chalk);
+  border-radius: 6px;
+  background: var(--slate-deep);
+  box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.25), inset 0 0 40px rgba(0, 0, 0, 0.55);
+}
+.reel-bar {
+  height: 14px;
+  background: repeating-linear-gradient(-45deg, var(--hazard) 0 14px, #1a1a1a 14px 28px);
+}
+.reel-window {
+  min-height: 150px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+.reel-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--hazard);
+}
+.reel-name {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 6vw, 50px);
+  line-height: 1.05;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.reel.spinning .reel-name { filter: blur(1.2px); color: var(--chalk-dim); }
+.reel.landed .reel-name { color: var(--hazard); animation: pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes pop { 0% { transform: scale(0.6); } 100% { transform: scale(1); } }
+
+/* ---------- The button ---------- */
+.button-well {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.plate {
+  padding: 16px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--hazard) 0 15deg, #1a1a1a 15deg 30deg);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.red {
+  display: block;
+  width: clamp(150px, 38vw, 200px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 0;
+  background: radial-gradient(circle at 35% 28%, #ff7a6e 0%, var(--red) 38%, var(--red-dark) 100%);
+  box-shadow: 0 12px 0 #5c0a06, 0 18px 22px rgba(0, 0, 0, 0.55), inset 0 -8px 18px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 5vw, 27px);
+  line-height: 1;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4);
+  transition: transform 0.06s, box-shadow 0.06s;
+}
+.red:hover:not(:disabled) { filter: brightness(1.08); }
+.red:active:not(:disabled), .red.down {
+  transform: translateY(10px);
+  box-shadow: 0 2px 0 #5c0a06, 0 4px 8px rgba(0, 0, 0, 0.55), inset 0 -4px 12px rgba(0, 0, 0, 0.45);
+}
+.red:disabled { cursor: wait; filter: saturate(0.7) brightness(0.85); }
+.hint {
+  margin: 0;
+  font-family: var(--font-chalk);
+  font-size: 21px;
+  color: var(--chalk-dim);
+  text-align: center;
+  min-height: 1.5em;
+}
+
+/* ---------- Result ---------- */
+.result {
+  width: 100%;
+  border: 2px dashed var(--chalk);
+  border-radius: 6px;
+  padding: 20px;
+  background: rgba(15, 33, 30, 0.88);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.result[hidden] { display: none; }
+.result h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(22px, 4.6vw, 32px);
+  line-height: 1.1;
+  color: var(--hazard);
+  text-wrap: balance;
+}
+.pitch { margin: 0; font-size: 18px; max-width: 62ch; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.facts div { border-top: 1px solid var(--line); padding-top: 10px; min-width: 0; }
+dt {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hazard);
+  margin-bottom: 4px;
+}
+dd { margin: 0; color: var(--chalk); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn {
+  background: transparent;
+  border: 2px solid var(--chalk);
+  border-radius: 4px;
+  padding: 9px 14px;
+  font-weight: 600;
+}
+.btn:hover { background: var(--chalk); color: var(--slate-deep); }
+.btn.primary { background: var(--hazard); border-color: var(--hazard); color: #1a1a1a; }
+.btn.primary:hover { filter: brightness(1.1); background: var(--hazard); color: #1a1a1a; }
+
+/* ---------- Pool ---------- */
+.pool { max-width: 1080px; margin: 0 auto; padding: 36px 16px 64px; }
+.pool-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 18px;
+}
+.pool h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(20px, 3.6vw, 28px);
+}
+.count { font-family: var(--font-mono); font-size: 14px; color: var(--chalk-dim); }
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+.card {
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--chalk-dim);
+  border-radius: 4px;
+  padding: 14px 14px 12px;
+  background: var(--slate-deep);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.card[data-kind="AGENT"] { border-left-color: #7fd1c3; }
+.card[data-kind="CRYPTO"] { border-left-color: var(--hazard); }
+.card[data-kind="BUSINESS"] { border-left-color: #ff8a5c; }
+.card[data-kind="GAME"] { border-left-color: #c69cf4; }
+.card[data-kind="AUTOMATION"] { border-left-color: #8fb8ff; }
+.card[data-kind="VISION"] { border-left-color: #f49cc0; }
+.card.picked { outline: 3px solid var(--hazard); outline-offset: 2px; }
+.card.done { opacity: 0.5; }
+.card.done h3 { text-decoration: line-through; }
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--chalk-dim);
+}
+.bolts { letter-spacing: 0.1em; white-space: nowrap; }
+.bolts { color: var(--chalk-dim); }
+.bolts b { color: var(--hazard); font-weight: 400; }
+.card h3 { margin: 0; font-size: 19px; font-weight: 800; line-height: 1.2; }
+.card p { margin: 0; color: var(--chalk-dim); font-size: 15px; }
+.card .money { color: var(--chalk); font-size: 14px; }
+.card .money strong { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; color: var(--hazard); font-weight: 600; }
+.toggle {
+  margin-top: auto;
+  align-self: flex-start;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 13px;
+  color: var(--chalk-dim);
+}
+.toggle:hover { color: var(--chalk); border-color: var(--chalk-dim); }
+.foot { margin: 26px 0 0; color: var(--chalk-dim); font-size: 14px; max-width: 70ch; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage.shake .stage-inner, .flash.go, .reel.landed .reel-name { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<section class="stage" id="stage">
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div class="flash" id="flash"></div>
+  <div class="stage-inner">
+    <div class="topline">
+      <span>MONTHLY HACKATHON &middot; ROUND PICKER</span>
+      <button class="sound" id="sound" type="button" aria-pressed="true">Sound: on</button>
+    </div>
+
+    <h1>What do we build <span>next?</span></h1>
+    <p class="sub">Game's done. One press decides the next month.</p>
+
+    <div class="reel" id="reel">
+      <div class="reel-bar"></div>
+      <div class="reel-window" aria-live="polite">
+        <div class="reel-label" id="reelLabel">Next hackathon</div>
+        <div class="reel-name" id="reelName">? ? ?</div>
+      </div>
+      <div class="reel-bar"></div>
+    </div>
+
+    <div class="button-well">
+      <div class="plate">
+        <button class="red" id="go" type="button">DO NOT<br>PRESS</button>
+      </div>
+      <p class="hint" id="hint">Go on. Press it.</p>
+    </div>
+
+    <article class="result" id="result" hidden>
+      <h2 id="rName"></h2>
+      <p class="pitch" id="rPitch"></p>
+      <dl class="facts">
+        <div><dt>You will learn</dt><dd id="rLearn"></dd></div>
+        <div><dt>Money angle</dt><dd id="rMoney"></dd></div>
+        <div><dt>How you win</dt><dd id="rWin"></dd></div>
+      </dl>
+      <div class="actions">
+        <button class="btn primary" id="again" type="button">Spin again</button>
+        <button class="btn" id="copy" type="button">Copy the brief</button>
+        <button class="btn" id="markDone" type="button">We finished this one</button>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="pool">
+  <div class="pool-head">
+    <h2>What's in the draw</h2>
+    <span class="count" id="count"></span>
+  </div>
+  <ul class="grid" id="grid"></ul>
+  <p class="foot">The yellow squares show how hard the build is, from 1 to 5. Finish a project and mark it done, and the button will skip it next time. Done marks are saved in this browser only.</p>
+</section>
+
+<script>
+/* ---------- The ideas ---------- */
+const PROJECTS = [
+  { id: "voice", kind: "AGENT", hard: 3, name: "AI phone receptionist",
+    pitch: "An AI that answers a business phone, talks like a person, and books the job into a calendar.",
+    learn: "Voice AI, phone APIs, calendar booking.",
+    money: "Trades and clinics pay monthly so they never miss a call. The easiest idea here to sell.",
+    win: "First bot to book a real appointment from a real phone call." },
+  { id: "content", kind: "AUTOMATION", hard: 2, name: "Faceless content factory",
+    pitch: "Type one topic. Get a script, a voiceover and a finished short video, posted for you.",
+    learn: "Chaining AI tools into one pipeline, AI voice and video, scheduled posting.",
+    money: "Run your own channels, or sell it as a done-for-you service.",
+    win: "Most views in 7 days from posts no human touched." },
+  { id: "bots", kind: "CRYPTO", hard: 4, name: "Trading bot arena",
+    pitch: "You each build a crypto trading bot. Both start with the same fake money. They fight for 30 days.",
+    learn: "Exchange APIs, testing a strategy on old data, keeping a bot alive 24/7.",
+    money: "Honest take: most bots lose. What you keep is live data and automation skill, and that sells anywhere.",
+    win: "Highest paper balance after 30 days. No real money until a bot wins twice." },
+  { id: "trophy", kind: "CRYPTO", hard: 3, name: "On-chain trophy cabinet",
+    pitch: "Write a smart contract that mints a trophy NFT to whoever wins each hackathon. The scoreboard lives on a blockchain.",
+    learn: "Solidity basics, wallets, deploying to a test network.",
+    money: "Low on its own. It is the cheapest way to learn smart contracts, which opens bigger web3 builds.",
+    win: "First to mint a trophy on a testnet from a button on a web page." },
+  { id: "dollar", kind: "BUSINESS", hard: 2, name: "First dollar sprint",
+    pitch: "Build a tiny paid tool in one weekend. One feature, one checkout page, live on the internet.",
+    learn: "Taking payments with Stripe, landing pages, shipping fast.",
+    money: "This is the money round. It trains the one skill every business needs: getting a stranger to pay.",
+    win: "First to get $1 from a stranger. Friends and family do not count." },
+  { id: "hunter", kind: "AGENT", hard: 3, name: "AI lead hunter",
+    pitch: "An agent that finds 50 ideal customers, researches each one, and drafts a personal first email for you to check and send.",
+    learn: "Web research agents, cleaning up data, email drafting.",
+    money: "Every business wants more leads. Sell it as a service, or use it to sell your other builds.",
+    win: "Most real replies from 50 emails." },
+  { id: "online", kind: "GAME", hard: 4, name: "Take the game online",
+    pitch: "Turn your shooter into live 1v1 over the internet, with a lobby link you can text to a friend.",
+    learn: "Websockets, game servers, dealing with lag.",
+    money: "Low directly. Real-time skills power chat apps, live dashboards and anything multiplayer.",
+    win: "Best match played from two different houses, judged by a third person." },
+  { id: "chief", kind: "AGENT", hard: 3, name: "AI chief of staff",
+    pitch: "An agent that reads your inbox and calendar overnight, then messages you a 2 minute brief on what to do first.",
+    learn: "Connecting AI to email and calendar, scheduled jobs, prompt design.",
+    money: "Busy owners pay for this. You are also your own first customer.",
+    win: "Swap agents for a week. The one you would keep using wins." },
+  { id: "vision", kind: "VISION", hard: 4, name: "Webcam referee",
+    pitch: "An app that watches through a camera and counts something real: push-ups, cars, people in a queue.",
+    learn: "Computer vision models, running AI in the browser, live video.",
+    money: "Gyms, shops and work sites pay for counting and safety checks.",
+    win: "Most accurate count in a live test of 20 reps or 20 objects." },
+  { id: "local", kind: "BUSINESS", hard: 2, name: "Business in a box",
+    pitch: "Pick one real local business. In a weekend, give them a new site, online booking and a bot that drafts replies to reviews.",
+    learn: "Building sites with AI, booking systems, handing work over to a client.",
+    money: "Sell it at a fixed price, then repeat it for the next 20 businesses.",
+    win: "First owner who says: yes, I will pay for that." }
+];
+
+const FORMULAS = [
+  "E = mc²", "e^(iπ) + 1 = 0", "F = ma", "a² + b² = c²", "∇ × B = μ₀J", "iħ ∂ψ/∂t = Ĥψ",
+  "Δx·Δp ≥ ħ/2", "S = k log W", "PV = nRT", "Σ 1/n² = π²/6", "∫ e^(−x²) dx = √π",
+  "P(A|B) = P(B|A)P(A) / P(B)", "y = σ(Wx + b)", "∂L/∂w", "O(n log n)", "λx.x",
+  "0x5f3759df", "while (alive) ship();", "git commit -m \"it works\"", "sha256(block)",
+  "v = Δs/Δt", "c = 299 792 458", "φ = (1 + √5) / 2", "if (idea) build();", "π ≈ 3.14159"
+];
+
+/* ---------- State ---------- */
+const KEY = "hackathon-randomizer-v1";
+let state = { done: [], last: null, sound: true };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+  if (saved && Array.isArray(saved.done)) state = Object.assign(state, saved);
+} catch (e) {}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), reel = $("reel"), reelName = $("reelName"), reelLabel = $("reelLabel");
+const goBtn = $("go"), hint = $("hint"), result = $("result"), flash = $("flash");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let spinning = false;
+
+function pool() { return PROJECTS.filter((p) => !state.done.includes(p.id)); }
+function byId(id) { return PROJECTS.find((p) => p.id === id); }
+function rand(n) {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0] % n;
+}
+
+/* ---------- Pool cards ---------- */
+function bolts(n) {
+  return "<b>" + "■".repeat(n) + "</b>" + "□".repeat(5 - n);
+}
+function renderPool() {
+  const grid = $("grid");
+  grid.innerHTML = "";
+  PROJECTS.forEach((p) => {
+    const done = state.done.includes(p.id);
+    const li = document.createElement("li");
+    li.className = "card" + (done ? " done" : "") + (state.last === p.id ? " picked" : "");
+    li.dataset.kind = p.kind;
+    li.innerHTML =
+      '<div class="card-top"><span>' + p.kind + '</span><span class="bolts" title="Difficulty ' + p.hard + ' of 5">' + bolts(p.hard) + "</span></div>" +
+      "<h3>" + p.name + "</h3>" +
+      "<p>" + p.pitch + "</p>" +
+      '<p class="money"><strong>MONEY</strong> ' + p.money + "</p>";
+    const t = document.createElement("button");
+    t.type = "button";
+    t.className = "toggle";
+    t.textContent = done ? "Put back in the draw" : "Mark as done";
+    t.addEventListener("click", () => {
+      if (spinning) return;
+      state.done = done ? state.done.filter((x) => x !== p.id) : state.done.concat(p.id);
+      save(); renderPool();
+    });
+    li.appendChild(t);
+    grid.appendChild(li);
+  });
+  const n = pool().length;
+  $("count").textContent = n + " of " + PROJECTS.length + " in the draw";
+  if (!spinning) {
+    goBtn.disabled = n === 0;
+    if (n === 0) hint.textContent = "Every project is done. Put one back in the draw.";
+    else if (hint.textContent.startsWith("Every project")) hint.textContent = "Go on. Press it.";
+  }
+}
+
+function showResult(p) {
+  $("rName").textContent = p.name;
+  $("rPitch").textContent = p.pitch;
+  $("rLearn").textContent = p.learn;
+  $("rMoney").textContent = p.money;
+  $("rWin").textContent = p.win;
+  $("copy").textContent = "Copy the brief";
+  result.hidden = false;
+}
+
+/* ---------- Sound ---------- */
+let actx = null;
+function tone(freq, dur, type, vol) {
+  if (!state.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || "square";
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.05, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+function fanfare() {
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.45, "triangle", 0.09), i * 110));
+}
+function syncSound() {
+  $("sound").textContent = "Sound: " + (state.sound ? "on" : "off");
+  $("sound").setAttribute("aria-pressed", String(state.sound));
+}
+$("sound").addEventListener("click", () => { state.sound = !state.sound; save(); syncSound(); });
+
+/* ---------- Chalk canvas ---------- */
+const cv = $("fx"), ctx = cv.getContext("2d");
+let W = 0, H = 0, bits = [], sparks = [], mode = "rest", energy = 0;
+const CHALK = ["#eef0e4", "#f5c518", "#7fd1c3", "#ff8a5c", "#c69cf4", "#8fb8ff"];
+
+function size() {
+  const r = stage.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+  W = r.width; H = r.height;
+  cv.width = W * d; cv.height = H * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+function restBit() {
+  return {
+    text: FORMULAS[rand(FORMULAS.length)], x: Math.random() * W, y: Math.random() * H,
+    vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.18,
+    rot: (Math.random() - 0.5) * 0.4, vr: 0, s: 18 + Math.random() * 16, grow: 0,
+    a: 0.1 + Math.random() * 0.1, color: CHALK[0], life: Infinity
+  };
+}
+function warpBit() {
+  const ang = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 6 * (0.5 + energy);
+  return {
+    text: FORMULAS[rand(FORMULAS.length)], x: W / 2, y: H * 0.42,
+    vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+    rot: (Math.random() - 0.5) * 1.2, vr: (Math.random() - 0.5) * 0.08,
+    s: 8, grow: 0.5 + Math.random() * 0.9, a: 0.95,
+    color: CHALK[rand(CHALK.length)], life: 110
+  };
+}
+function burst() {
+  for (let i = 0; i < 160; i++) {
+    const ang = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 11;
+    sparks.push({ x: W / 2, y: H * 0.36, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 3,
+      s: 4 + Math.random() * 7, rot: Math.random() * 6, color: CHALK[rand(CHALK.length)], life: 90 + rand(50) });
+  }
+}
+function seedRest() { bits = []; for (let i = 0; i < 16; i++) bits.push(restBit()); }
+
+function frame() {
+  ctx.clearRect(0, 0, W, H);
+  if (mode === "spin") {
+    const n = 1 + Math.floor(energy * 3);
+    for (let i = 0; i < n; i++) if (bits.length < 260) bits.push(warpBit());
+  }
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  bits = bits.filter((b) => {
+    b.x += b.vx; b.y += b.vy; b.rot += b.vr; b.s += b.grow; b.life--;
+    if (b.life === Infinity) {
+      if (b.x < -120) b.x = W + 100; else if (b.x > W + 120) b.x = -100;
+      if (b.y < -40) b.y = H + 30; else if (b.y > H + 40) b.y = -30;
+    } else if (b.life < 30) b.a = Math.max(0, b.life / 30);
+    ctx.save();
+    ctx.translate(b.x, b.y); ctx.rotate(b.rot);
+    ctx.globalAlpha = b.a; ctx.fillStyle = b.color;
+    ctx.font = b.s + 'px "Gochi Hand", "Comic Sans MS", cursive';
+    ctx.fillText(b.text, 0, 0);
+    ctx.restore();
+    return b.life > 0 && b.x > -500 && b.x < W + 500 && b.y > -300 && b.y < H + 300;
+  });
+  sparks = sparks.filter((p) => {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.22; p.vx *= 0.99; p.rot += 0.2; p.life--;
+    ctx.save();
+    ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+    ctx.globalAlpha = Math.min(1, p.life / 40); ctx.fillStyle = p.color;
+    ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6);
+    ctx.restore();
+    return p.life > 0 && p.y < H + 20;
+  });
+  ctx.globalAlpha = 1;
+  if (!reduced || mode !== "rest") requestAnimationFrame(frame);
+}
+
+/* ---------- The spin ---------- */
+const HYPE = ["Warming up the flux...", "Consulting Einstein...", "Dividing by zero...", "Bending spacetime...", "Asking the blockchain...", "Almost there..."];
+
+function land(p) {
+  spinning = false;
+  mode = "rest"; energy = 0;
+  bits.forEach((b) => { if (b.life !== Infinity) b.life = Math.min(b.life, 25); });
+  stage.classList.remove("shake", "hard");
+  reel.classList.remove("spinning");
+  reel.classList.add("landed");
+  reelLabel.textContent = "Next hackathon";
+  reelName.textContent = p.name;
+  hint.textContent = "Locked in. Clock starts now.";
+  goBtn.disabled = false;
+  goBtn.innerHTML = "PRESS<br>AGAIN";
+  state.last = p.id; save();
+  if (!reduced) {
+    flash.classList.remove("go"); void flash.offsetWidth; flash.classList.add("go");
+    burst();
+  }
+  fanfare();
+  for (let i = 0; i < 12; i++) bits.push(restBit());
+  showResult(p);
+  renderPool();
+  if (reduced) frame();
+}
+
+function spin() {
+  const options = pool();
+  if (spinning || options.length === 0) return;
+  const winner = options[rand(options.length)];
+  spinning = true;
+  goBtn.disabled = true;
+  result.hidden = true;
+  reel.classList.remove("landed");
+  if (reduced) { land(winner); return; }
+
+  reel.classList.add("spinning");
+  stage.classList.add("shake");
+  reelLabel.textContent = "Calculating";
+  bits = bits.filter((b) => b.life !== Infinity);
+  mode = "spin";
+
+  const ticks = 44;
+  let i = 0, lastName = "";
+  function tick() {
+    const t = i / ticks;                       // 0 to 1
+    energy = t < 0.6 ? t / 0.6 : 1 - (t - 0.6) / 0.4 * 0.7;
+    stage.classList.toggle("hard", t > 0.3 && t < 0.75);
+    hint.textContent = HYPE[Math.min(HYPE.length - 1, Math.floor(t * HYPE.length))];
+    if (i >= ticks) { land(winner); return; }
+    let pick;
+    do { pick = PROJECTS[rand(PROJECTS.length)].name; } while (pick === lastName);
+    if (i === ticks - 1 && pick === winner.name) pick = PROJECTS.find((p) => p.name !== winner.name && p.name !== lastName).name;
+    lastName = pick;
+    reelName.textContent = pick;
+    if (t > 0.72) reel.classList.remove("spinning");
+    tone(300 + t * 700, 0.05, "square", 0.04);
+    i++;
+    setTimeout(tick, 45 + Math.pow(t, 3.2) * 620);   // fast, then slows right down
+  }
+  tone(90, 0.5, "sawtooth", 0.09);
+  tick();
+}
+
+goBtn.addEventListener("click", spin);
+$("again").addEventListener("click", () => { stage.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }); spin(); });
+$("markDone").addEventListener("click", () => {
+  if (!state.last || spinning) return;
+  if (!state.done.includes(state.last)) state.done.push(state.last);
+  save(); renderPool();
+  hint.textContent = "Marked as done. Press for the next one.";
+});
+$("copy").addEventListener("click", async () => {
+  const p = byId(state.last);
+  if (!p) return;
+  const text = "NEXT HACKATHON: " + p.name + "\n\n" + p.pitch + "\n\nYou will learn: " + p.learn +
+    "\nMoney angle: " + p.money + "\nHow you win: " + p.win;
+  try { await navigator.clipboard.writeText(text); $("copy").textContent = "Copied"; }
+  catch (e) { $("copy").textContent = "Copy failed. Select the text instead."; }
+});
+
+/* ---------- Boot ---------- */
+function start() {
+  syncSound();
+  renderPool();
+  const last = state.last && byId(state.last);
+  if (last) {
+    reelName.textContent = last.name;
+    reelLabel.textContent = "Current pick";
+    goBtn.innerHTML = "PRESS<br>AGAIN";
+    showResult(last);
+  }
+  size(); seedRest(); frame();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (reduced) frame(); });
+}
+let rz;
+addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { size(); if (reduced) frame(); }, 120); });
+new ResizeObserver(() => { size(); }).observe(stage);
+window.claude?.hot?.snapshot?.(() => state);
+start();
+</script>
+</body>
+</html>
