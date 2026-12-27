@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hackathon randomizer</title>
-<meta name="claude:search" content="A randomizer that picks the next monthly hackathon project. Press the big red button and chalk formulas fly across a blackboard while a reel spins and slows down on one of ten project ideas, covering AI agents, automation, crypto, games and small paid tools. Each idea shows what you learn, the money angle and how to win. A project picker, spinner, or wheel of projects.">
+<meta name="claude:search" content="A randomizer that picks the next hackathon project for two friends competing head to head. Press the big red button and chalk formulas fly across a blackboard while a reel spins and slows down on one of ten fun build ideas, such as a robot roast battle, a bot fight club, an AI diss track, a test network meme coin and a webcam game. Each idea shows what you learn, the money angle and how to win. A project picker, spinner, or wheel of projects.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Gochi+Hand&family=Chivo:wght@400;600;800&family=Chivo+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -293,6 +293,8 @@ dd { margin: 0; color: var(--chalk); }
 .card[data-kind="GAME"] { border-left-color: #c69cf4; }
 .card[data-kind="AUTOMATION"] { border-left-color: #8fb8ff; }
 .card[data-kind="VISION"] { border-left-color: #f49cc0; }
+.card[data-kind="MEDIA"] { border-left-color: #8fb8ff; }
+.card[data-kind="AI"] { border-left-color: #a7e07a; }
 .card.picked { outline: 3px solid var(--hazard); outline-offset: 2px; }
 .card.done { opacity: 0.5; }
 .card.done h3 { text-decoration: line-through; }
@@ -342,7 +344,7 @@ dd { margin: 0; color: var(--chalk); }
     </div>
 
     <h1>What do we build <span>next?</span></h1>
-    <p class="sub">Game's done. One press decides the next month.</p>
+    <p class="sub">Game's done. One press picks the next fight.</p>
 
     <div class="reel" id="reel">
       <div class="reel-bar"></div>
@@ -383,62 +385,62 @@ dd { margin: 0; color: var(--chalk); }
     <span class="count" id="count"></span>
   </div>
   <ul class="grid" id="grid"></ul>
-  <p class="foot">The yellow squares show how hard the build is, from 1 to 5. Finish a project and mark it done, and the button will skip it next time. Done marks are saved in this browser only.</p>
+  <p class="foot">The yellow squares show how hard the build is, from 1 to 5. House rules: short builds, a head to head showdown at the end, and the loser pays a forfeit. Finish a project and mark it done, and the button will skip it next time. Done marks are saved in this browser only.</p>
 </section>
 
 <script>
 /* ---------- The ideas ---------- */
 const PROJECTS = [
-  { id: "voice", kind: "AGENT", hard: 3, name: "AI phone receptionist",
-    pitch: "An AI that answers a business phone, talks like a person, and books the job into a calendar.",
-    learn: "Voice AI, phone APIs, calendar booking.",
-    money: "Trades and clinics pay monthly so they never miss a call. The easiest idea here to sell.",
-    win: "First bot to book a real appointment from a real phone call." },
-  { id: "content", kind: "AUTOMATION", hard: 2, name: "Faceless content factory",
-    pitch: "Type one topic. Get a script, a voiceover and a finished short video, posted for you.",
-    learn: "Chaining AI tools into one pipeline, AI voice and video, scheduled posting.",
-    money: "Run your own channels, or sell it as a done-for-you service.",
-    win: "Most views in 7 days from posts no human touched." },
+  { id: "roast", kind: "AGENT", hard: 2, name: "Robot roast battle",
+    pitch: "You each build an AI comedian with its own voice and attitude. The two bots roast each other, and you, live on screen.",
+    learn: "Prompt design, giving an AI a personality, AI voices, making two bots talk to each other.",
+    money: "Low. But personality bots are what brands pay for in chat and voice.",
+    win: "Play the battle to three friends. Loudest laugh wins. One weekend build." },
+  { id: "fight", kind: "GAME", hard: 3, name: "Bot fight club",
+    pitch: "No hands on the controller. You each code the brain of a fighter, drop both in an arena, and watch them brawl.",
+    learn: "Game logic, decision rules, tuning a strategy by watching it lose.",
+    money: "Low directly. The same logic runs every automation and agent you will build later.",
+    win: "Best of 5 fights. You can patch your bot between rounds." },
+  { id: "diss", kind: "MEDIA", hard: 1, name: "AI diss track",
+    pitch: "Write and produce a full diss track about the other guy using AI music tools. Add a music video if you dare.",
+    learn: "AI music and video tools, writing prompts that get a style right, editing.",
+    money: "Medium. The same skill makes ads, jingles and content for clients.",
+    win: "Send both tracks to the group chat. Most votes wins. Loser sets it as their ringtone for a week." },
+  { id: "trailer", kind: "MEDIA", hard: 2, name: "Fake movie trailer",
+    pitch: "Make a 60 second trailer for a movie that does not exist, starring the two of you. Action, horror, rom-com, your call.",
+    learn: "AI image and video generation, keeping a character consistent, voiceover, editing.",
+    money: "Medium. AI video ads are a real service businesses buy right now.",
+    win: "Premiere night. Friends vote for the movie they would actually watch." },
+  { id: "meme", kind: "CRYPTO", hard: 3, name: "Meme coin for a day",
+    pitch: "Launch your own joke coin on a test network, with a name, a logo and a hype website. No real money in or out.",
+    learn: "Smart contracts, wallets, how tokens really work under the hood.",
+    money: "None, on purpose. You learn how coins work without anyone losing a cent.",
+    win: "Give 10 friends fake coins to spend. Whichever coin they pile into wins." },
   { id: "bots", kind: "CRYPTO", hard: 4, name: "Trading bot arena",
-    pitch: "You each build a crypto trading bot. Both start with the same fake money. They fight for 30 days.",
+    pitch: "You each build a crypto trading bot. Both start with the same fake money. A live scoreboard shows who is winning.",
     learn: "Exchange APIs, testing a strategy on old data, keeping a bot alive 24/7.",
     money: "Honest take: most bots lose. What you keep is live data and automation skill, and that sells anywhere.",
-    win: "Highest paper balance after 30 days. No real money until a bot wins twice." },
-  { id: "trophy", kind: "CRYPTO", hard: 3, name: "On-chain trophy cabinet",
-    pitch: "Write a smart contract that mints a trophy NFT to whoever wins each hackathon. The scoreboard lives on a blockchain.",
-    learn: "Solidity basics, wallets, deploying to a test network.",
-    money: "Low on its own. It is the cheapest way to learn smart contracts, which opens bigger web3 builds.",
-    win: "First to mint a trophy on a testnet from a button on a web page." },
-  { id: "dollar", kind: "BUSINESS", hard: 2, name: "First dollar sprint",
-    pitch: "Build a tiny paid tool in one weekend. One feature, one checkout page, live on the internet.",
-    learn: "Taking payments with Stripe, landing pages, shipping fast.",
-    money: "This is the money round. It trains the one skill every business needs: getting a stranger to pay.",
-    win: "First to get $1 from a stranger. Friends and family do not count." },
-  { id: "hunter", kind: "AGENT", hard: 3, name: "AI lead hunter",
-    pitch: "An agent that finds 50 ideal customers, researches each one, and drafts a personal first email for you to check and send.",
-    learn: "Web research agents, cleaning up data, email drafting.",
-    money: "Every business wants more leads. Sell it as a service, or use it to sell your other builds.",
-    win: "Most real replies from 50 emails." },
+    win: "Highest paper balance after 14 days. Check the scoreboard daily and talk trash." },
+  { id: "body", kind: "VISION", hard: 4, name: "Punch the screen",
+    pitch: "Build a game you play with your body through the webcam. Punch, duck and jump for real. No keyboard.",
+    learn: "Computer vision in the browser, tracking a body on live video, game feel.",
+    money: "Medium. Gyms, events and kids' brands pay for this kind of thing.",
+    win: "Swap games and play each other's. The one you both keep playing wins." },
+  { id: "race", kind: "AI", hard: 4, name: "Self-driving grudge race",
+    pitch: "Train a little AI to drive a car around a track by itself. Then race your AI against the other one.",
+    learn: "How machine learning really works: training, rewards, and why your car keeps hitting the wall.",
+    money: "Low directly. This is the round that makes AI stop being magic.",
+    win: "Three laps on a track neither of you has seen. Fastest car wins." },
   { id: "online", kind: "GAME", hard: 4, name: "Take the game online",
     pitch: "Turn your shooter into live 1v1 over the internet, with a lobby link you can text to a friend.",
     learn: "Websockets, game servers, dealing with lag.",
     money: "Low directly. Real-time skills power chat apps, live dashboards and anything multiplayer.",
-    win: "Best match played from two different houses, judged by a third person." },
-  { id: "chief", kind: "AGENT", hard: 3, name: "AI chief of staff",
-    pitch: "An agent that reads your inbox and calendar overnight, then messages you a 2 minute brief on what to do first.",
-    learn: "Connecting AI to email and calendar, scheduled jobs, prompt design.",
-    money: "Busy owners pay for this. You are also your own first customer.",
-    win: "Swap agents for a week. The one you would keep using wins." },
-  { id: "vision", kind: "VISION", hard: 4, name: "Webcam referee",
-    pitch: "An app that watches through a camera and counts something real: push-ups, cars, people in a queue.",
-    learn: "Computer vision models, running AI in the browser, live video.",
-    money: "Gyms, shops and work sites pay for counting and safety checks.",
-    win: "Most accurate count in a live test of 20 reps or 20 objects." },
-  { id: "local", kind: "BUSINESS", hard: 2, name: "Business in a box",
-    pitch: "Pick one real local business. In a weekend, give them a new site, online booking and a bot that drafts replies to reviews.",
-    learn: "Building sites with AI, booking systems, handing work over to a client.",
-    money: "Sell it at a fixed price, then repeat it for the next 20 businesses.",
-    win: "First owner who says: yes, I will pay for that." }
+    win: "First to 5 kills, each playing from your own house." },
+  { id: "dollar", kind: "BUSINESS", hard: 2, name: "First dollar race",
+    pitch: "48 hours. Build anything and sell it online. A tool, a template, a silly website. It only has to get paid.",
+    learn: "Taking payments with Stripe, landing pages, shipping fast.",
+    money: "This is the money round. It trains the one skill every business needs: getting a stranger to pay.",
+    win: "First to get $1 from a stranger. Loser buys dinner with a lot more than $1." }
 ];
 
 const FORMULAS = [
