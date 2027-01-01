@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pop Clinic</title>
-<meta name="claude:search" content="Pop Clinic is a browser arcade game about clearing a cartoon patient's skin. You squeeze whiteheads, press out blackheads and slowly pull ingrown hairs with tweezers, feathering a pressure gauge to burst and drain each one. Bright clinic look with squishy effects, combos, star ratings and a longest-hair record. A satisfying pimple popping game.">
+<meta name="claude:search" content="Pop Clinic is a browser arcade game about clearing a cartoon patient's skin. You squeeze whiteheads, press out blackheads and slowly pull ingrown hairs with tweezers, feathering a pressure gauge to burst and drain each one. Bright clinic look with squishy effects, combos, star ratings, coins to spend on clinic upgrades and a longest-hair record. A satisfying pimple popping game.">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;overflow:hidden;background:#8fd0cf;touch-action:none;
@@ -46,6 +46,23 @@
   .rows{margin:0 0 18px;font-size:16px}
   .rows div{display:flex;justify-content:space-between;padding:8px 2px;border-top:2px dashed #e6efe9}
   .rows b{color:#ff5d73}
+  .card{max-height:100%;overflow:auto}
+  .go.alt{background:#ffc02e;box-shadow:0 6px 0 #d98a00;color:#4a3200;margin-bottom:14px}
+  .go.alt:active{box-shadow:0 2px 0 #d98a00}
+  .go.alt.hot{animation:hot 1s ease-in-out infinite}
+  @keyframes hot{50%{transform:scale(1.04)}}
+  .coins{margin:2px 0 12px;font-size:17px;color:#5d7b78}
+  .coins b{color:#d98a00;font-size:22px}
+  .up{display:flex;gap:10px;align-items:center;text-align:left;padding:10px 0;border-top:2px dashed #e6efe9}
+  .up div{flex:1;min-width:0}
+  .up b{font-size:15.5px}
+  .up i{font-style:normal;color:#ffc02e;letter-spacing:2px;margin-left:6px}
+  .up span{display:block;color:#5d7b78;font-size:13px}
+  .buy{flex:none;min-width:74px;border:0;border-radius:14px;padding:11px 8px;font-family:inherit;font-weight:800;
+    font-size:15px;color:#4a3200;background:#ffc02e;box-shadow:0 4px 0 #d98a00;cursor:pointer}
+  .buy:active{transform:translateY(3px);box-shadow:0 1px 0 #d98a00}
+  .buy:disabled{background:#e6efe9;box-shadow:0 4px 0 #cfdad4;color:#9aaba8;cursor:default;transform:none}
+  #sList{margin-bottom:16px}
 </style>
 </head>
 <body>
@@ -77,8 +94,19 @@
       <div><span>Best score</span><b id="rBest">0</b></div>
       <div><span>Gunk out</span><b id="rMl">0 ml</b></div>
       <div><span>Longest hair</span><b id="rHair">0 mm</b></div>
+      <div><span>Coins earned</span><b id="rCoins">+0</b></div>
     </div>
+    <button id="shopBtn" class="go alt">Upgrades</button>
     <button id="next" class="go">Next patient</button>
+  </div>
+</div>
+
+<div id="shop" class="ov" hidden>
+  <div class="card">
+    <h2>Clinic upgrades</h2>
+    <p class="coins"><b id="sCoins">0</b> coins</p>
+    <div id="sList"></div>
+    <button id="sDone" class="go">Done</button>
   </div>
 </div>
 
@@ -114,10 +142,22 @@ resize();
 
 // saved records (one browser only). Safe if storage is blocked.
 const save = (() => {
-  const d = { best: 0, hair: 0 };
+  const d = { best: 0, hair: 0, coins: 0, up: {} };
   try { Object.assign(d, JSON.parse(localStorage.getItem('popclinic') || '{}')); } catch (e) {}
+  if (!d.up || typeof d.up !== 'object') d.up = {};
   return { d, put() { try { localStorage.setItem('popclinic', JSON.stringify(d)); } catch (e) {} } };
 })();
+
+// ---------- upgrades (bought with coins between patients) ----------
+const UPS = [
+  { k: 'steady', name: 'Steady hands',   desc: 'Wider green zone when you squeeze.' },
+  { k: 'numb',   name: 'Numbing cream',  desc: 'Less pain. Patients flinch less.' },
+  { k: 'tweez',  name: 'Pro tweezers',   desc: 'Hairs catch less and stretch further.' },
+  { k: 'tips',   name: 'Tip jar',        desc: '+15% coins from every patient.' },
+  { k: 'lucky',  name: 'Problem skin',   desc: 'More giant jackpots per face.' }
+];
+const COST = [60, 140, 300];
+const up = k => Math.min(3, save.d.up[k] | 0);
 
 // ---------- audio (all sounds are made in code) ----------
 const A = {
@@ -210,6 +250,7 @@ const A = {
   },
   tick() { this.tone('sine', 1500, 1500, 0.04, 0.12); },
   star(i) { const f = 660 * (1 + i * 0.25); this.tone('triangle', f, f, 0.35, 0.25); },
+  coin() { this.tone('square', 990, 990, 0.07, 0.12); this.tone('square', 1320, 1320, 0.18, 0.12, 0.07); },
   click() { this.tone('sine', 700, 500, 0.05, 0.15); },
   fail() { this.tone('sawtooth', 300, 110, 0.55, 0.2); }
 };
@@ -274,9 +315,9 @@ function makeBlemish(type, mega, lvl, list) {
   if (type === 'white') {
     b.r = mega ? 17 : R(9, 12.5);
     b.phase = 'build'; b.ripe = 0; b.res = 1;
-    b.lo = R(0.5, 0.68); b.hi = b.lo + Math.max(0.15, 0.24 - lvl * 0.012);   // zone while building
+    b.lo = R(0.5, 0.68); b.hi = b.lo + Math.max(0.15, 0.24 - lvl * 0.012) + 0.025 * up('steady');   // zone while building
     b.za = Math.min(0.03 + 0.025 * lvl, 0.16); b.zw = R(1.2, 1.9);              // how much the zone wanders while draining
-    b.zwid = Math.max(0.16, 0.24 - lvl * 0.01);
+    b.zwid = Math.max(0.16, 0.24 - lvl * 0.01) + 0.025 * up('steady');
     b.dur = mega ? 7.5 : R(2.6, 3.6);                   // seconds in the green to drain it
     b.w = b.r * 0.42; b.ropeLen = b.w * (mega ? 105 : R(26, 38));
     b.pockets = mega ? [0.8, 0.6, 0.4, 0.2] : [0.5];    // hidden pockets that burst as it drains
@@ -285,7 +326,7 @@ function makeBlemish(type, mega, lvl, list) {
   } else if (type === 'black') {
     b.r = mega ? 11 : R(6.5, 8.5);
     b.prog = 0; b.dur = mega ? 5.5 : R(2.4, 3.2);
-    b.zwid = Math.max(0.15, 0.22 - lvl * 0.01); b.sticks = mega ? 5 : Math.floor(R(2, 4));
+    b.zwid = Math.max(0.15, 0.22 - lvl * 0.01) + 0.025 * up('steady'); b.sticks = mega ? 5 : Math.floor(R(2, 4));
     b.w = b.r * 0.6; b.ropeLen = b.w * (mega ? 60 : R(14, 22));
     b.mlMax = mega ? 0.6 : R(0.1, 0.2);
     b.px = mega ? 58 : 46; b.pts = mega ? 420 : 130;
@@ -307,13 +348,13 @@ function newPatient(n) {
   const count = Math.min(5 + lvl, 10);
   const types = ['white', 'black', 'hair', 'white'];
   while (types.length < count) types.push(pick(['white', 'white', 'black', 'hair']));
-  let megaLeft = n >= 2 ? 1 : 0;                       // one jackpot per face from patient 2
+  let megaLeft = (n >= 2 ? 1 : 0) + (Math.random() < 0.3 * up('lucky') ? 1 : 0);   // one jackpot per face from patient 2, more with Problem skin
   for (const t of types) {
     const mega = megaLeft > 0 && Math.random() < 0.3;
     const b = makeBlemish(t, mega, lvl, p.list);
     if (b) { p.list.push(b); if (mega) megaLeft--; }
   }
-  if (megaLeft > 0 && n >= 2) {                        // guarantee the jackpot
+  while (megaLeft-- > 0) {                             // guarantee the jackpots
     const b = makeBlemish(pick(['white', 'white', 'hair', 'black']), true, lvl, p.list);
     if (b) p.list.push(b);
   }
@@ -456,7 +497,7 @@ function flinch(b) {
 }
 // time spent pressing too hard
 function tooHard(b, dt, rate) {
-  b.red += dt; G.pain += rate * dt; G.shake = Math.max(G.shake, 3.5); G.redFx = 1;
+  b.red += dt; G.pain += rate * dt * (1 - 0.2 * up('numb')); G.shake = Math.max(G.shake, 3.5); G.redFx = 1;
   G.face.squint = 1;
   if (Math.random() < dt * 14) {
     const s = w2s(b.x, b.y);
@@ -565,14 +606,14 @@ function updateBlack(b, dt) {
 
 // ---------- ingrown hair: it stretches like a rubber band. Keep it tight but not too tight ----------
 function friction(b) {
-  for (const c of b.catches) if (Math.abs(b.L - c) < 16) return 0.52;
+  for (const c of b.catches) if (Math.abs(b.L - c) < 16) return 0.52 - 0.05 * up('tweez');
   return 0.2 + 0.16 * (0.5 + 0.5 * Math.sin(b.L * 0.02 + b.seed));
 }
 function updateHair(b, dt) {
   const f = friction(b); b.zl = f; b.zh = 0.86;
   if (!b.grip || dt <= 0) { b.tens = lerp(b.tens, 0, ease(10, dt)); A.stop('hair'); return; }
   const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
-  b.tens = lerp(b.tens, Math.max(0, d - b.rest) / 130, ease(28, dt));
+  b.tens = lerp(b.tens, Math.max(0, d - b.rest) / (130 + 15 * up('tweez')), ease(28, dt));
   G.face.squint = Math.max(G.face.squint, clamp(b.tens, 0, 1));
   let v = 0;
   if (b.tens > f) { v = 650 * (b.tens - f); b.L += v * dt; b.rest += v * dt; }
@@ -581,7 +622,7 @@ function updateHair(b, dt) {
   while (b.nextCatch < b.catches.length && b.L > b.catches[b.nextCatch] + 16) {   // got past a catch: a little bead pops out
     b.nextCatch++; A.bubble(); A.squish(0.8); jet(s.x, s.y, R(0, TAU), 1, 5, 240, PUS, 5); drip(b, pick(PUS), 0.09); G.ml += 0.03;
   }
-  if (b.tens > 0.86) { b.redT += dt; G.pain += 12 * dt; G.redFx = 1; checkStorm(); }
+  if (b.tens > 0.86) { b.redT += dt; G.pain += 12 * dt * (1 - 0.2 * up('numb')); G.redFx = 1; checkStorm(); }
   const mm = Math.round(b.L / 6);
   if (b.tens >= 1) {
     b.snapT += dt;
@@ -643,7 +684,7 @@ function update(rdt) {
     else updateHair(b, dt);
     if (G.n >= 3 && (G.holding || b.grip) && b.state === 'active') {      // twitchy patients from patient 3
       G.flinchT -= dt * (1 + G.pain / 60);
-      if (G.flinchT <= 0) { G.flinchT = R(2.2, 5) * Math.max(0.55, 1 - G.n * 0.05); flinch(b); }
+      if (G.flinchT <= 0) { G.flinchT = R(2.2, 5) * Math.max(0.55, 1 - G.n * 0.05) * (1 + 0.35 * up('numb')); flinch(b); }
     }
   }
   if (G.wipe) {                                           // gauze swipe that cleans up the mess
@@ -1200,6 +1241,10 @@ function showResult() {
   $('rBest').textContent = save.d.best;
   $('rMl').textContent = G.ml.toFixed(1) + ' ml';
   $('rHair').textContent = save.d.hair + ' mm';
+  const earned = Math.round((G.faceScore / 15 + stars * 15) * (1 + 0.15 * up('tips')));
+  save.d.coins = (save.d.coins | 0) + earned; save.put();
+  $('rCoins').textContent = '+' + earned;
+  refreshShop();
   $('next').textContent = G.stormed ? 'Try again' : 'Next patient';
   const els = $('rStars').children;
   for (let i = 0; i < 3; i++) {
@@ -1214,6 +1259,29 @@ $('next').addEventListener('click', () => {
   if (!G.stormed) G.n++;
   startPatient();
 });
+// the shop: draws its rows from the UPS table
+function refreshShop() {
+  const c = save.d.coins | 0; let can = false;
+  $('sCoins').textContent = c;
+  $('sList').innerHTML = UPS.map(u => {
+    const lv = up(u.k), max = lv >= 3, cost = COST[lv], ok = !max && c >= cost;
+    if (ok) can = true;
+    return '<div class="up"><div><b>' + u.name + '</b><i>' + '●'.repeat(lv) + '○'.repeat(3 - lv) + '</i><span>' + u.desc + '</span></div>' +
+      '<button class="buy" data-k="' + u.k + '"' + (ok ? '' : ' disabled') + '>' + (max ? 'MAX' : cost) + '</button></div>';
+  }).join('');
+  $('shopBtn').textContent = 'Upgrades · ' + c + ' coins';
+  $('shopBtn').classList.toggle('hot', can);
+}
+$('sList').addEventListener('click', e => {
+  const k = e.target && e.target.dataset ? e.target.dataset.k : null;
+  if (!k) return;
+  const lv = up(k), cost = COST[lv];
+  if (lv >= 3 || (save.d.coins | 0) < cost) return;
+  save.d.coins -= cost; save.d.up[k] = lv + 1; save.put();
+  A.init(); A.coin(); refreshShop();
+});
+$('shopBtn').addEventListener('click', () => { A.init(); A.click(); refreshShop(); $('result').hidden = true; $('shop').hidden = false; });
+$('sDone').addEventListener('click', () => { A.click(); $('shop').hidden = true; $('result').hidden = false; });
 $('back').addEventListener('click', () => { A.click(); if (G.nextT < 0) toFace(); });
 $('mute').addEventListener('click', () => { A.init(); A.setMuted(!A.muted); $('mute').style.opacity = A.muted ? 0.45 : 1; });
 
