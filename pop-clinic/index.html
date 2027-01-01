@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pop Clinic</title>
-<meta name="claude:search" content="Pop Clinic is a browser arcade game about clearing a cartoon patient's skin. You squeeze whiteheads, press out blackheads and slowly pull ingrown hairs with tweezers, using a pressure gauge to time each one. Bright clinic look with squishy effects, combos, star ratings and a longest-hair record. A satisfying pimple popping game.">
+<meta name="claude:search" content="Pop Clinic is a browser arcade game about clearing a cartoon patient's skin. You squeeze whiteheads, press out blackheads and slowly pull ingrown hairs with tweezers, feathering a pressure gauge to burst and drain each one. Bright clinic look with squishy effects, combos, star ratings and a longest-hair record. A satisfying pimple popping game.">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;overflow:hidden;background:#8fd0cf;touch-action:none;
@@ -56,11 +56,11 @@
 <div id="title" class="ov">
   <div class="card">
     <h1>POP<br>CLINIC</h1>
-    <p class="sub">Clear their skin. Don't make them cry.</p>
+    <p class="sub">Hold to press, let go to ease off. Keep the dot in the green.</p>
     <ul class="how">
-      <li><i class="w"></i><div><b>Whitehead</b><span>Hold to squeeze. Let go in the green.</span></div></li>
-      <li><i class="b"></i><div><b>Blackhead</b><span>Hold and feather. Keep it in the green.</span></div></li>
-      <li><i class="h"></i><div><b>Ingrown hair</b><span>Drag slowly. Too fast and it snaps.</span></div></li>
+      <li><i class="w"></i><div><b>Whitehead</b><span>Squeeze until it bursts, then drain it. Stay in the green.</span></div></li>
+      <li><i class="b"></i><div><b>Blackhead</b><span>Steady pressure. The green climbs as the plug slides out.</span></div></li>
+      <li><i class="h"></i><div><b>Ingrown hair</b><span>Pull it tight, not too tight, or it snaps.</span></div></li>
     </ul>
     <button id="start" class="go">Open the clinic</button>
   </div>
@@ -75,6 +75,7 @@
       <div><span>This face</span><b id="rFace">0</b></div>
       <div><span>Total score</span><b id="rTotal">0</b></div>
       <div><span>Best score</span><b id="rBest">0</b></div>
+      <div><span>Gunk out</span><b id="rMl">0 ml</b></div>
       <div><span>Longest hair</span><b id="rHair">0 mm</b></div>
     </div>
     <button id="next" class="go">Next patient</button>
@@ -173,7 +174,7 @@ const A = {
     const L = this.loops[name];
     if (L && this.ac) L.g.gain.setTargetAtTime(0, this.ac.currentTime, 0.03);
   },
-  stopAll() { for (const k in this.loops) this.stop(k); },
+  stopAll() { for (const k in this.loops) this.stop(k); this.wet(0); },
   pop(big) {
     this.tone('sine', 520, 70, 0.14, 0.6);
     this.noise('bandpass', 1800, 500, 1.2, 0.1, 0.5);
@@ -189,6 +190,24 @@ const A = {
     const f = 880 * Math.pow(2, Math.min(combo - 1, 12) / 12);
     this.tone('sine', f, f, 0.5, 0.22); this.tone('sine', f * 1.5, f * 1.5, 0.6, 0.14, 0.06);
   },
+  squirt() { this.noise('bandpass', 2600, 600, 2, 0.2, 0.4); this.noise('lowpass', 1200, 200, 1, 0.3, 0.3, 0.03); },
+  bubble() { const f = R(170, 420); this.tone('sine', f, f * 1.9, 0.06, 0.2); },
+  creak() { this.tone('sawtooth', R(80, 110), 60, 0.06, 0.13); },
+  eep() { this.tone('sine', 900, 1400, 0.09, 0.18); },
+  wipe() { this.noise('highpass', 1200, 4500, 0.5, 0.32, 0.14); },
+  // wet, bubbling noise while gunk is coming out
+  wet(v) {
+    if (!this.ac) return;
+    if (!this.w) {
+      const s = this.ac.createBufferSource(), f = this.ac.createBiquadFilter(), g = this.ac.createGain();
+      s.buffer = this.buf; s.loop = true; f.type = 'bandpass'; f.Q.value = 7; g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(this.out); s.start();
+      this.w = { f, g };
+    }
+    const t = this.ac.currentTime;
+    this.w.g.gain.setTargetAtTime(v * 0.5, t, 0.04);
+    if (v > 0) this.w.f.frequency.setTargetAtTime(R(250, 1300), t, 0.02);
+  },
   tick() { this.tone('sine', 1500, 1500, 0.04, 0.12); },
   star(i) { const f = 660 * (1 + i * 0.25); this.tone('triangle', f, f, 0.35, 0.25); },
   click() { this.tone('sine', 700, 500, 0.05, 0.15); },
@@ -199,21 +218,23 @@ const A = {
 const G = {
   state: 'title',      // title | face | zoom | result
   n: 1,                // patient number
-  score: 0, faceScore: 0, combo: 0, pain: 0,
+  score: 0, faceScore: 0, combo: 0, pain: 0, ml: 0,
   perfects: 0, total: 0,
-  patient: null, active: null,
+  patient: null, active: null, macro: null, macroA: 0,
   holding: false, ptr: { x: 0, y: 0 },
-  t: 0, timeScale: 1, slowT: 0, shake: 0,
-  nextT: -1, resultT: -1, stormed: false,
+  t: 0, timeScale: 1, slowT: 0, shake: 0, redFx: 0,
+  nextT: -1, resultT: -1, stormed: false, wipe: null, flinchT: 4,
   face: { squint: 0, happy: 0, ouch: 0, blink: 0, blinkT: 2 },
   hint: ''
 };
 const cam = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1 };
-const parts = [], floats = [], splats = [], flyers = [], emitters = [], sparks = [];
+const parts = [], floats = [], splats = [], flyers = [], sparks = [];
 
 const S = () => base * cam.z;                        // world units -> px right now
 let shx = 0, shy = 0;
 const w2s = (x, y) => ({ x: W / 2 + (x - cam.x) * S() + shx, y: CY + (y - cam.y) * S() + shy });
+const PUS = ['#fbf6c8', '#efe79a', '#e2dc84', '#d9dc8c', '#f6efb4'];
+const BLOOD = ['#a3161a', '#c2242a', '#8c1015'];
 
 // ---------- patients ----------
 const SKINS = [
@@ -249,28 +270,33 @@ function makeBlemish(type, mega, lvl, list) {
   const spot = findSpot(list, type);
   if (!spot) return null;
   const b = { type, mega, x: spot.x, y: spot.y, state: 'active', quality: '', seed: R(0, 100),
-    p: 0, heal: 0, blob: 0, pores: [] };
+    p: 0, vel: 0, red: 0, heal: 0, clean: true, drips: [], bead: 0, zl: 0, zh: 1, tickT: 0, dripT: 0 };
   if (type === 'white') {
     b.r = mega ? 17 : R(9, 12.5);
-    const width = mega ? 0.15 : Math.max(0.15, 0.22 - lvl * 0.008);
-    b.lo = R(0.55, 0.74); b.hi = b.lo + width;
-    b.px = mega ? 76 : 54; b.pts = mega ? 400 : 100;
+    b.phase = 'build'; b.ripe = 0; b.res = 1;
+    b.lo = R(0.5, 0.68); b.hi = b.lo + Math.max(0.12, 0.19 - lvl * 0.012);   // zone while building
+    b.za = Math.min(0.06 + 0.03 * lvl, 0.2); b.zw = R(1.2, 1.9);              // how much the zone wanders while draining
+    b.zwid = Math.max(0.13, 0.19 - lvl * 0.01);
+    b.dur = mega ? 7.5 : R(2.6, 3.6);                   // seconds in the green to drain it
+    b.w = b.r * 0.42; b.ropeLen = b.w * (mega ? 105 : R(26, 38));
+    b.pockets = mega ? [0.8, 0.6, 0.4, 0.2] : [0.5];    // hidden pockets that burst as it drains
+    b.mlMax = mega ? R(4, 7) : R(0.6, 1.3);
+    b.px = mega ? 70 : 54; b.pts = mega ? 500 : 120;
   } else if (type === 'black') {
     b.r = mega ? 11 : R(6.5, 8.5);
-    b.lo = 0.42; b.hi = Math.max(0.64, 0.74 - lvl * 0.008);
-    b.prog = 0; b.bruise = 0; b.tickT = 0;
-    b.dur = mega ? 4.6 : R(2.0, 2.7);          // seconds in the green to finish
-    b.wormPx = mega ? 470 : R(190, 270);       // how long the plug is, in px
-    b.px = mega ? 58 : 46; b.pts = mega ? 380 : 120;
+    b.prog = 0; b.dur = mega ? 5.5 : R(2.4, 3.2);
+    b.zwid = Math.max(0.12, 0.18 - lvl * 0.01); b.sticks = mega ? 5 : Math.floor(R(2, 4));
+    b.w = b.r * 0.6; b.ropeLen = b.w * (mega ? 60 : R(14, 22));
+    b.mlMax = mega ? 0.6 : R(0.1, 0.2);
+    b.px = mega ? 58 : 46; b.pts = mega ? 420 : 130;
   } else {
     b.r = R(8, 10.5);
-    b.len = mega ? R(1300, 1900) : R(230, 430); // hair length in px
-    b.L = 0; b.L0 = 0; b.d0 = 0; b.grip = false; b.tens = 0; b.maxT = 0;
-    b.px = 48; b.pts = 100;
-  }
-  for (let i = 0; i < 70; i++) {
-    const a = R(0, TAU), d = R(1.2, 7) * b.r;
-    b.pores.push(Math.cos(a) * d, Math.sin(a) * d);
+    b.len = mega ? R(1300, 1900) : R(240, 440);         // hair length in px
+    b.L = 0; b.rest = 0; b.grip = false; b.tens = 0; b.redT = 0; b.snapT = 0;
+    const n = mega ? 7 : 2 + Math.min(2, Math.floor(lvl / 2));
+    b.catches = []; for (let i = 0; i < n; i++) b.catches.push(R(0.15, 0.92) * b.len);   // places where it catches
+    b.catches.sort((x, y) => x - y); b.nextCatch = 0;
+    b.mlMax = 0.1; b.px = 48; b.pts = 110;
   }
   return b;
 }
@@ -288,7 +314,7 @@ function newPatient(n) {
     if (b) { p.list.push(b); if (mega) megaLeft--; }
   }
   if (megaLeft > 0 && n >= 2) {                        // guarantee the jackpot
-    const b = makeBlemish(pick(['white', 'hair', 'black']), true, lvl, p.list);
+    const b = makeBlemish(pick(['white', 'white', 'hair', 'black']), true, lvl, p.list);
     if (b) p.list.push(b);
   }
   return p;
@@ -296,21 +322,25 @@ function newPatient(n) {
 
 function startPatient() {
   G.patient = newPatient(G.n);
-  G.state = 'face'; G.active = null; G.holding = false;
-  G.faceScore = 0; G.pain = 0; G.perfects = 0; G.total = G.patient.list.length;
+  G.state = 'face'; G.active = null; G.holding = false; G.macro = null; G.wipe = null;
+  G.faceScore = 0; G.pain = 0; G.perfects = 0; G.ml = 0; G.total = G.patient.list.length;
   G.stormed = false; G.nextT = -1; G.resultT = -1; G.combo = 0;
   cam.tx = 0; cam.ty = 0; cam.tz = 1;
-  parts.length = floats.length = splats.length = flyers.length = emitters.length = sparks.length = 0;
+  parts.length = floats.length = splats.length = flyers.length = sparks.length = 0;
   $('back').hidden = true;
 }
 
+function setHint(b) {
+  G.hint = b.type === 'white' ? (b.phase === 'build' ? 'HOLD to squeeze · stay in the green' : 'KEEP it in the green · drain it all')
+         : b.type === 'black' ? 'Steady pressure · follow the green'
+         : 'GRAB at the bump · pull it tight, not too tight';
+}
 function focus(b) {
   G.active = b; G.state = 'zoom';
-  cam.tx = b.x; cam.ty = b.y; cam.tz = clamp(b.px / (b.r * base), 2.2, 14);
-  $('back').hidden = false;
-  G.hint = b.type === 'white' ? 'HOLD to squeeze · let go in the green'
-         : b.type === 'black' ? 'HOLD and feather · stay in the green'
-         : 'DRAG the hair out slowly';
+  b.zoom = clamp(b.px / (b.r * base), 2.2, 14);
+  cam.tx = b.x; cam.ty = b.y; cam.tz = b.zoom;
+  G.macro = makeMacro(b); G.macroA = 0; G.flinchT = R(2.5, 5);
+  $('back').hidden = false; setHint(b);
 }
 function toFace() {
   G.state = 'face'; G.active = null; G.holding = false; A.stopAll();
@@ -336,21 +366,14 @@ cv.addEventListener('pointerdown', e => {
   const b = G.active;
   if (b.type === 'hair') {
     const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
-    if (d < 70) { b.grip = true; b.L0 = b.L; b.d0 = d; A.tick(); }
+    if (d < 80) { b.grip = true; b.rest = Math.max(d, 8); A.tick(); }
     else say(s.x, s.y - 80, 'Grab it at the bump', '#fff', 18);
-  } else { G.holding = true; b.wasIn = false; }
+  } else G.holding = true;
 });
 cv.addEventListener('pointermove', e => { ptrPos(e); });
 function release() {
   const b = G.active;
-  if (b && b.state === 'active') {
-    if (b.type === 'hair') b.grip = false;
-    else if (b.type === 'white' && G.holding) {
-      if (b.p >= b.lo && b.p <= b.hi) popWhite(b, 'perfect');
-      else if (b.p > b.hi) popWhite(b, 'ok');
-      else if (b.p > 0.15) { const s = w2s(b.x, b.y); say(s.x, s.y - 110, 'Not yet…', '#fff', 20); }
-    }
-  }
+  if (b && b.state === 'active' && b.type === 'hair') b.grip = false;
   G.holding = false; A.stopAll();
 }
 cv.addEventListener('pointerup', release);
@@ -362,31 +385,34 @@ function say(x, y, text, col, size) { floats.push({ x, y, text, col, size, t: 0,
 
 function resolve(b, q, pts, extra) {
   const s = w2s(b.x, b.y);
-  b.state = 'done'; b.quality = q; b.heal = 0;
+  b.state = 'done'; b.quality = q; b.heal = 0; b.clean = false;
   G.holding = false; A.stopAll();
   let gain;
   if (q === 'perfect') {
     G.combo++; G.perfects++;
     gain = Math.round(pts * (1 + (G.combo - 1) * 0.25));
     A.ding(G.combo); G.face.happy = 1.3; buzz(25);
-    say(s.x, s.y - 120, b.mega ? 'JACKPOT!' : 'PERFECT', '#ffe14d', b.mega ? 44 : 34);
-    if (G.combo > 1) say(s.x, s.y - 84, 'x' + G.combo + ' combo', '#fff', 20);
+    say(s.x, s.y - 130, b.mega ? 'JACKPOT!' : 'PERFECT', '#ffe14d', b.mega ? 44 : 34);
+    if (G.combo > 1) say(s.x, s.y - 94, 'x' + G.combo + ' combo', '#fff', 20);
   } else if (q === 'ok') {
-    G.combo = 0; gain = Math.round(pts * 0.4); G.pain += 8;
-    say(s.x, s.y - 120, 'Messy', '#ffd0a8', 28);
+    G.combo = 0; gain = Math.round(pts * 0.4);
+    say(s.x, s.y - 130, 'Messy', '#ffd0a8', 28);
   } else {
-    G.combo = 0; gain = Math.round(pts * 0.1); G.pain += 22;
+    G.combo = 0; gain = Math.round(pts * 0.1); G.pain += 18;
     A.ouch(); G.face.ouch = 1.2; G.shake = Math.max(G.shake, 10); buzz([30, 40, 30]);
-    say(s.x, s.y - 120, 'OUCH!', '#ff6b6b', 34);
+    say(s.x, s.y - 130, 'OUCH!', '#ff6b6b', 34);
   }
   G.score += gain; G.faceScore += gain;
-  say(s.x, s.y - 52, '+' + gain + (extra ? '  ' + extra : ''), '#fff', 22);
-  G.nextT = b.mega && q === 'perfect' ? 1.9 : 1.05;
+  say(s.x, s.y - 60, '+' + gain + (extra ? '  ' + extra : ''), '#fff', 22);
+  const big = b.mega && q === 'perfect';
+  G.wipe = { t: -(big ? 1.1 : 0.55), dur: 0.45, b, done: false, snd: false };   // gauze comes in after a beat
+  G.nextT = big ? 2.1 : 1.45;
   checkStorm();
 }
 function checkStorm() {
   if (G.pain >= 100 && !G.stormed) {
     G.pain = 100; G.stormed = true; G.holding = false; A.stopAll(); A.fail();
+    if (G.active) G.active.grip = false;
     G.face.ouch = 3; if (G.nextT < 0) G.nextT = 0.9;
     say(W / 2, H / 2 - 40, 'They stormed out!', '#ff6b6b', 30);
   }
@@ -403,104 +429,183 @@ function advance() {
   focus(left[0]);
 }
 
-// ---------- the three blemishes ----------
-function burst(x, y, n, speed, blood) {
+// ---------- effects ----------
+function jet(x, y, ang, spread, n, speed, cols, size) {
   for (let i = 0; i < n; i++) {
-    const a = R(0, TAU), v = R(0.25, 1) * speed;
-    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.45, r: R(3, 8),
-      t: 0, life: R(0.6, 1.2), col: blood && Math.random() < 0.5 ? '#d8352f' : pick(['#fff6c9', '#f6e9a6', '#fffbe6']) });
+    const a = ang + R(-spread, spread), v = R(0.3, 1) * speed;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: R(0.4, 1) * (size || 8),
+      t: 0, life: R(0.6, 1.3), col: pick(cols) });
   }
 }
-function splat(x, y, n) {
+function splat(x, y, n, blood) {
   for (let i = 0; i < n; i++) {
     const blobs = [];
-    for (let k = 0; k < 6; k++) blobs.push(R(-22, 22), R(-18, 18), R(5, 16));
-    splats.push({ x: x + R(-150, 150), y: y + R(-190, 60), blobs, t: 0, life: R(1.8, 2.8), delay: R(0.05, 0.3) });
+    for (let k = 0; k < 7; k++) blobs.push(R(-26, 26), R(-20, 20), R(5, 19));
+    splats.push({ x: x + R(-160, 160), y: y + R(-220, 120), blobs, t: 0, life: R(2.2, 3.4), delay: R(0.04, 0.3),
+      col: blood && Math.random() < 0.4 ? '#b3262a' : pick(PUS), drip: R(30, 110) });
   }
 }
-
-function popWhite(b, q) {
-  const s = w2s(b.x, b.y), good = q === 'perfect', big = b.mega && good;
-  b.blob = 1;
-  A.pop(b.mega);
-  burst(s.x, s.y, (good ? 30 : 16) * (b.mega ? 2.5 : 1), b.mega ? 820 : 620, !good);
-  if (good) {
-    G.slowT = big ? 0.75 : 0.32; splat(s.x, s.y, big ? 6 : 2);
-    flyers.push({ kind: 'worm', x: s.x, y: s.y, vx: R(-140, 140), vy: -R(520, 720), rot: R(-0.3, 0.3), vr: R(-5, 5),
-      len: big ? 150 : 60, w: b.r * S() * 0.42, seed: b.seed, t: 0 });
-    if (big) emitters.push({ x: s.x, y: s.y, t: 0, dur: 1.3, acc: 0 });
-  }
-  G.shake = Math.max(G.shake, b.mega ? 18 : good ? 9 : 6);
-  buzz(b.mega ? 80 : 30);
-  resolve(b, q, b.pts);
+function drip(b, col, w) {
+  b.drips.push({ x: R(-0.35, 0.35) * b.r, y0: b.r * 0.1, y: b.r * 0.2, v: R(0.7, 1.8) * b.r, w: (w || R(0.1, 0.2)) * b.r, col });
 }
-
-function updateWhite(b, dt) {
+// the patient twitches: this kicks your pressure up
+function flinch(b) {
+  G.shake = Math.max(G.shake, 9); G.face.ouch = Math.max(G.face.ouch, 0.3); A.eep(); buzz(20);
+  if (b.type === 'hair') { if (b.grip) b.rest -= 22; }
+  else b.p = Math.min(1.08, b.p + R(0.1, 0.2));
+}
+// time spent pressing too hard
+function tooHard(b, dt, rate) {
+  b.red += dt; G.pain += rate * dt; G.shake = Math.max(G.shake, 3.5); G.redFx = 1;
+  G.face.squint = 1;
+  if (Math.random() < dt * 14) {
+    const s = w2s(b.x, b.y);
+    jet(s.x, s.y, R(0, TAU), 0.6, 1, 300, BLOOD, 5);
+  }
+  if (Math.random() < dt * 2.5) drip(b, pick(BLOOD), 0.1);
+  checkStorm();
+}
+function press(b, dt) {
+  b.vel = lerp(b.vel, G.holding ? 1.05 : -1.5, ease(9, dt));
+  b.p = clamp(b.p + b.vel * dt, 0, 1.1);
+  if ((b.p <= 0 && b.vel < 0) || (b.p >= 1.1 && b.vel > 0)) b.vel = 0;
   if (G.holding) {
-    b.p += dt * (0.42 + 0.55 * b.p);
-    A.loop('sq', 'triangle', 55 + 120 * b.p, 0.1 + 0.12 * b.p);
+    A.loop('sq', 'triangle', 50 + 110 * b.p, 0.08 + 0.1 * b.p);
     G.face.squint = Math.max(G.face.squint, b.p * 0.9);
-    const inZone = b.p >= b.lo && b.p <= b.hi;
-    if (inZone && !b.wasIn) { b.wasIn = true; A.tick(); buzz(12); }
-    if (b.p >= 1.12) popWhite(b, 'bad');           // squeezed too hard
-  } else if (b.p > 0) b.p = Math.max(0, b.p - dt * 2.4);
+  }
 }
 
-function updateBlack(b, dt) {
-  b.p = clamp(b.p + dt * (G.holding ? 0.95 : -1.25), 0, 1);
-  if (G.holding) {
-    A.loop('sq', 'triangle', 50 + 90 * b.p, 0.06 + 0.1 * b.p);
-    G.face.squint = Math.max(G.face.squint, b.p * 0.8);
+// ---------- whitehead: build pressure -> it bursts -> keep squeezing to drain it ----------
+function burstWhite(b) {
+  const s = w2s(b.x, b.y), ang = R(-2.5, -0.65);
+  b.phase = 'flow'; b.p *= 0.55; b.vel = 0; setHint(b);
+  A.pop(b.mega); A.squirt();
+  jet(s.x, s.y, ang, 0.35, b.mega ? 80 : 42, b.mega ? 1300 : 1000, PUS, b.mega ? 11 : 8);
+  jet(s.x, s.y, ang, 1.2, 14, 500, PUS, 6);
+  splat(s.x, s.y, b.mega ? 6 : 3, false);
+  G.slowT = b.mega ? 0.6 : 0.3; G.shake = Math.max(G.shake, b.mega ? 20 : 12);
+  cam.z *= 1.09; buzz(b.mega ? 90 : 40);
+  say(s.x, s.y - 120, 'POP!', '#fff', 30);
+  for (let i = 0; i < 3; i++) drip(b, pick(PUS));
+}
+function updateWhite(b, dt) {
+  press(b, dt);
+  if (b.phase === 'build') { b.zl = b.lo; b.zh = b.hi; }
+  else { const c = 0.55 + b.za * Math.sin(G.t * b.zw + b.seed); b.zl = c - b.zwid / 2; b.zh = c + b.zwid / 2; }
+  const inZ = b.p >= b.zl && b.p <= b.zh, over = b.p > b.zh;
+  const s = w2s(b.x, b.y);
+  if (b.phase === 'build') {
+    if (inZ) {
+      b.ripe += dt / 0.55;
+      b.tickT -= dt; if (b.tickT <= 0) { b.tickT = 0.11; A.tone('sine', 500 + 700 * b.ripe, 500 + 700 * b.ripe, 0.04, 0.1); buzz(5); }
+      if (b.ripe >= 1) burstWhite(b);
+    } else if (over) tooHard(b, dt, 24);
+    if (b.p >= 1.09) {                                  // crushed it: bloody blowout
+      A.pop(false); jet(s.x, s.y, -Math.PI / 2, Math.PI, 40, 700, BLOOD.concat(PUS), 8);
+      splat(s.x, s.y, 3, true); b.res = 0.6; b.phase = 'flow';
+      for (let i = 0; i < 5; i++) drip(b, pick(BLOOD), 0.16);
+      resolve(b, 'bad', b.pts);
+    }
+    return;
   }
-  if (b.p >= b.lo && b.p <= b.hi) {
-    b.prog += dt / b.dur;
+  // draining
+  if (inZ) {
+    const before = b.res;
+    b.res -= dt / b.dur; G.ml += b.mlMax * dt / b.dur;
+    A.wet(0.5 + 0.5 * b.p);
+    if (Math.random() < dt * 9) A.bubble();
+    if (Math.random() < dt * 10) jet(s.x, s.y, -Math.PI / 2 + R(-1, 1), 0.5, 1, 220, PUS, 5);
+    b.dripT -= dt; if (b.dripT <= 0) { b.dripT = R(0.35, 0.8); drip(b, Math.random() < 0.2 ? pick(BLOOD) : pick(PUS)); }
+    buzz(4);
+    for (const th of b.pockets) if (before > th && b.res <= th) {           // a hidden pocket lets go
+      A.pop(false); A.squirt();
+      jet(s.x, s.y, R(-2.6, -0.5), 0.4, b.mega ? 40 : 24, 900, PUS, 8);
+      splat(s.x, s.y, 2, false); G.shake = Math.max(G.shake, 8); G.slowT = 0.14; cam.z *= 1.05;
+      b.p = Math.max(0, b.p - 0.28); b.vel = 0;
+      say(s.x, s.y - 110, pick(['More in there!', 'Another pocket!', 'It keeps coming!']), '#fff', 22);
+    }
+    if (b.res <= 0) {                                   // the core comes out last
+      b.res = 0; A.plop(); A.wet(0);
+      flyers.push({ kind: 'rope', x: s.x, y: s.y, vx: R(-120, 120), vy: -R(420, 560), rot: 0, vr: R(-6, 6),
+        len: b.w * S() * 3.2, w: b.w * S() * 1.25, seed: b.seed, t: 0, rk: 'core' });
+      jet(s.x, s.y, -Math.PI / 2, 1.2, 12, 380, PUS.concat(BLOOD), 6);
+      b.bead = 0.01; drip(b, pick(BLOOD), 0.12);
+      G.shake = Math.max(G.shake, b.mega ? 14 : 7);
+      const q = b.red < 0.35 ? 'perfect' : b.red < 1.3 ? 'ok' : 'bad';
+      if (q === 'perfect') G.slowT = b.mega ? 0.6 : 0.22;
+      resolve(b, q, b.pts, G.ml.toFixed(1) + ' ml');
+    }
+  } else { A.wet(0); if (over) tooHard(b, dt, b.p > 1.05 ? 40 : 24); }
+}
+
+// ---------- blackhead: steady pressure, the plug sticks and slips ----------
+function updateBlack(b, dt) {
+  press(b, dt);
+  const c = lerp(0.42, 0.68, b.prog) + 0.03 * Math.sin(G.t * 2.1 + b.seed);   // gets harder near the end
+  b.zl = c - b.zwid / 2; b.zh = c + b.zwid / 2;
+  if (b.p >= b.zl && b.p <= b.zh) {
+    const slip = 0.3 + 1.4 * Math.pow(Math.sin(b.prog * Math.PI * b.sticks + b.seed), 2);
+    b.prog += dt / b.dur * slip; G.ml += b.mlMax * dt / b.dur * slip;
     b.tickT -= dt;
-    if (b.tickT <= 0) { b.tickT = 0.085; A.squish(b.prog); buzz(6); }
+    if (b.tickT <= 0) { b.tickT = slip < 0.7 ? 0.14 : 0.07; if (slip < 0.7) A.creak(); else A.squish(b.prog); buzz(6); }
     if (b.prog >= 1) {
       const s = w2s(b.x, b.y);
       A.plop(); if (b.mega) A.pop(true);
-      flyers.push({ kind: 'worm', x: s.x, y: s.y, vx: R(-160, 160), vy: -R(420, 560), rot: 0, vr: R(-4, 4),
-        len: b.wormPx, w: b.r * S() * 0.62, seed: b.seed, t: 0, dark: true });
-      burst(s.x, s.y, b.mega ? 26 : 10, 380, false);
-      const q = b.bruise < 0.3 ? 'perfect' : b.bruise < 1.3 ? 'ok' : 'bad';
-      if (q === 'perfect') { G.slowT = b.mega ? 0.6 : 0.25; splat(s.x, s.y, b.mega ? 4 : 1); }
-      G.shake = Math.max(G.shake, b.mega ? 14 : 6);
+      flyers.push({ kind: 'rope', x: s.x, y: s.y, vx: R(-160, 160), vy: -R(420, 560), rot: 0, vr: R(-4, 4),
+        len: b.ropeLen * S(), w: b.w * S(), seed: b.seed, t: 0, rk: 'plug' });
+      jet(s.x, s.y, -Math.PI / 2, 1, b.mega ? 26 : 10, 420, PUS, 6);
+      b.prog = 1; b.bead = 0.01; drip(b, pick(PUS), 0.12);
+      const q = b.red < 0.3 ? 'perfect' : b.red < 1.2 ? 'ok' : 'bad';
+      if (q === 'perfect') { G.slowT = b.mega ? 0.6 : 0.25; splat(s.x, s.y, b.mega ? 3 : 1, false); }
+      G.shake = Math.max(G.shake, b.mega ? 14 : 6); cam.z *= 1.06;
       resolve(b, q, b.pts);
     }
-  } else if (b.p > b.hi) {                          // pressing too hard hurts
-    b.bruise += dt; G.pain += 13 * dt; G.shake = Math.max(G.shake, 3);
-    G.face.squint = 1; checkStorm();
-  }
+  } else if (b.p > b.zh) tooHard(b, dt, 24);
 }
 
+// ---------- ingrown hair: it stretches like a rubber band. Keep it tight but not too tight ----------
+function friction(b) {
+  for (const c of b.catches) if (Math.abs(b.L - c) < 16) return 0.6;
+  return 0.2 + 0.16 * (0.5 + 0.5 * Math.sin(b.L * 0.02 + b.seed));
+}
 function updateHair(b, dt) {
-  if (b.grip && dt > 0) {
-    const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
-    const nl = Math.max(b.L, b.L0 + (d - b.d0));
-    const rate = (nl - b.L) / dt;
-    const safe = 300 * (0.5 + 0.5 * (0.5 + 0.5 * Math.sin(b.L * 0.018 + b.seed)));  // the hair "catches" in places
-    b.tens = lerp(b.tens, rate / safe, ease(9, dt));
-    b.L = nl; b.maxT = Math.max(b.maxT, b.tens);
-    A.loop('hair', 'sine', 240 + 720 * clamp(b.tens, 0, 1.2), rate > 5 ? 0.05 + 0.1 * clamp(b.tens, 0, 1) : 0);
-    G.face.squint = Math.max(G.face.squint, clamp(b.tens, 0, 1));
-    const mm = Math.round(b.L / 6);
-    if (b.tens > 1.08) {                              // snapped
+  const f = friction(b); b.zl = f; b.zh = 0.86;
+  if (!b.grip || dt <= 0) { b.tens = lerp(b.tens, 0, ease(10, dt)); A.stop('hair'); return; }
+  const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
+  b.tens = lerp(b.tens, Math.max(0, d - b.rest) / 110, ease(28, dt));
+  G.face.squint = Math.max(G.face.squint, clamp(b.tens, 0, 1));
+  let v = 0;
+  if (b.tens > f) { v = 650 * (b.tens - f); b.L += v * dt; b.rest += v * dt; }
+  A.loop('hair', 'sine', 200 + 800 * clamp(b.tens, 0, 1.1), 0.03 + 0.1 * clamp(b.tens, 0, 1));
+  if (f > 0.5 && b.tens > 0.3) { b.tickT -= dt; if (b.tickT <= 0) { b.tickT = 0.09; A.creak(); buzz(8); } }
+  while (b.nextCatch < b.catches.length && b.L > b.catches[b.nextCatch] + 16) {   // got past a catch: a little bead pops out
+    b.nextCatch++; A.bubble(); A.squish(0.8); jet(s.x, s.y, R(0, TAU), 1, 5, 240, PUS, 5); drip(b, pick(PUS), 0.09); G.ml += 0.03;
+  }
+  if (b.tens > 0.86) { b.redT += dt; G.pain += 12 * dt; G.redFx = 1; checkStorm(); }
+  const mm = Math.round(b.L / 6);
+  if (b.tens >= 1) {
+    b.snapT += dt;
+    if (b.snapT > 0.07) {                                 // snapped
       A.snap();
       flyers.push({ kind: 'hair', x: G.ptr.x, y: G.ptr.y, vx: (G.ptr.x - s.x) * 2, vy: -300, rot: 0, vr: R(-6, 6), len: b.L, t: 0 });
-      b.grip = false; resolve(b, 'bad', b.pts, 'snapped');
-    } else if (b.L >= b.len) {                        // out it comes
-      A.pluck(); if (b.mega) A.pop(true);
-      const dx = (G.ptr.x - s.x) / (d || 1), dy = (G.ptr.y - s.y) / (d || 1);
-      flyers.push({ kind: 'hair', x: G.ptr.x, y: G.ptr.y, vx: dx * 420, vy: dy * 420 - 260, rot: Math.atan2(dy, dx), vr: R(-5, 5),
-        len: b.len, t: 0, bulb: true });
-      burst(s.x, s.y, 6, 260, false);
-      b.grip = false;
-      let extra = mm + ' mm';
-      if (mm > save.d.hair) { save.d.hair = mm; save.put(); extra += ' · RECORD'; }
-      if (b.maxT < 0.8) G.slowT = b.mega ? 0.6 : 0.2;
-      resolve(b, b.maxT < 0.8 ? 'perfect' : 'ok', b.pts + mm * 2, extra);
+      b.grip = false; b.bead = 0.01; drip(b, pick(BLOOD), 0.1);
+      resolve(b, 'bad', b.pts, 'snapped');
     }
-  } else { b.tens = lerp(b.tens, 0, ease(8, dt)); A.stop('hair'); }
+  } else b.snapT = 0;
+  if (b.state === 'active' && b.L >= b.len) {             // out it comes, root and all
+    A.pluck(); A.squirt(); if (b.mega) A.pop(true);
+    const dx = (G.ptr.x - s.x) / (d || 1), dy = (G.ptr.y - s.y) / (d || 1);
+    flyers.push({ kind: 'hair', x: G.ptr.x, y: G.ptr.y, vx: dx * 420, vy: dy * 420 - 260, rot: Math.atan2(dy, dx), vr: R(-5, 5),
+      len: b.len, t: 0, bulb: true });
+    jet(s.x, s.y, Math.atan2(dy, dx), 0.7, 14, 520, PUS, 6);
+    for (let i = 0; i < 3; i++) drip(b, pick(PUS), 0.13);
+    b.grip = false; b.bead = 0.01; G.ml += 0.1; cam.z *= 1.06; G.shake = Math.max(G.shake, 7);
+    let extra = mm + ' mm';
+    if (mm > save.d.hair) { save.d.hair = mm; save.put(); extra += ' · RECORD'; }
+    const good = b.redT < 0.3;
+    if (good) { G.slowT = b.mega ? 0.6 : 0.22; splat(s.x, s.y, 1, false); }
+    resolve(b, good ? 'perfect' : 'ok', b.pts + mm * 2, extra);
+  }
 }
 
 // ---------- update ----------
@@ -510,44 +615,51 @@ function update(rdt) {
   else G.timeScale = lerp(G.timeScale, 1, ease(10, rdt));
   const dt = rdt * G.timeScale;
 
+  const b = G.active, live = G.state === 'zoom' && b && b.state === 'active' && G.nextT < 0;
+  if (live) cam.tz = b.zoom * (1 + 0.07 * (b.type === 'hair' ? clamp(b.tens, 0, 1) : b.p));   // camera leans in as pressure builds
   const k = ease(7, rdt);
   cam.x = lerp(cam.x, cam.tx, k); cam.y = lerp(cam.y, cam.ty, k); cam.z = lerp(cam.z, cam.tz, k);
   G.shake = Math.max(0, G.shake - rdt * 40);
   shx = R(-1, 1) * G.shake; shy = R(-1, 1) * G.shake;
+  G.redFx = Math.max(0, G.redFx - rdt * 4);
+  G.macroA = lerp(G.macroA, G.state === 'zoom' ? 1 : 0, ease(5, rdt));
 
   const f = G.face;
   f.squint = lerp(f.squint, 0, ease(6, rdt));
   f.happy = Math.max(0, f.happy - rdt); f.ouch = Math.max(0, f.ouch - rdt);
   f.blinkT -= rdt; if (f.blinkT < 0) { f.blink = 0.12; f.blinkT = R(2, 5); }
   f.blink = Math.max(0, f.blink - rdt);
-  G.pain = Math.max(0, G.pain - rdt * 0.6);
+  G.pain = Math.max(0, G.pain - rdt * 0.5);
 
-  if (G.patient) for (const b of G.patient.list) if (b.state === 'done') { b.heal += dt; b.blob = Math.max(0, b.blob - dt * 0.5); }
+  if (G.patient) for (const q of G.patient.list) {
+    if (q.state === 'done') q.heal += dt;
+    if (q.bead > 0 && q.bead < 1) q.bead = Math.min(1, q.bead + dt * 1.6);
+    for (const d of q.drips) { d.y += d.v * dt; d.v *= Math.max(0, 1 - 0.7 * dt); }
+  }
 
-  const b = G.active;
-  if (G.state === 'zoom' && b && b.state === 'active' && G.nextT < 0) {
+  if (live) {
     if (b.type === 'white') updateWhite(b, dt);
     else if (b.type === 'black') updateBlack(b, dt);
     else updateHair(b, dt);
+    if (G.n >= 2 && (G.holding || b.grip) && b.state === 'active') {      // twitchy patients from patient 2
+      G.flinchT -= dt * (1 + G.pain / 60);
+      if (G.flinchT <= 0) { G.flinchT = R(2.2, 5) * Math.max(0.55, 1 - G.n * 0.05); flinch(b); }
+    }
+  }
+  if (G.wipe) {                                           // gauze swipe that cleans up the mess
+    const w = G.wipe; w.t += rdt;
+    if (w.t > 0 && !w.snd) { w.snd = true; A.wipe(); }
+    if (w.t > w.dur * 0.5 && !w.done) { w.done = true; w.b.clean = true; w.b.drips.length = 0; w.b.bead = 0; }
+    if (w.t > w.dur) G.wipe = null;
   }
   if (G.nextT >= 0) { G.nextT -= rdt; if (G.nextT < 0) { G.nextT = -1; advance(); } }
   if (G.resultT >= 0) { G.resultT -= rdt; if (G.resultT < 0) { G.resultT = -1; showResult(); } }
 
-  // effects
-  for (const e of emitters) {
-    e.t += dt; e.acc += dt * 90;
-    while (e.acc > 1) {
-      e.acc--;
-      parts.push({ x: e.x + R(-6, 6), y: e.y, vx: R(-150, 150), vy: -R(500, 950), r: R(4, 9), t: 0, life: R(0.8, 1.3), col: pick(['#fff6c9', '#f6e9a6']) });
-    }
-    if (Math.random() < dt * 14) A.squish(R(0.2, 1));
-  }
-  for (let i = emitters.length - 1; i >= 0; i--) if (emitters[i].t > emitters[i].dur) emitters.splice(i, 1);
   for (const p of parts) { p.t += dt; p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
   for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t > parts[i].life || parts[i].y > H + 40) parts.splice(i, 1);
   for (const p of flyers) { p.t += dt; p.vy += 1300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; }
   for (let i = flyers.length - 1; i >= 0; i--) if (flyers[i].y > H + 600 || flyers[i].t > 4) flyers.splice(i, 1);
-  for (const p of splats) { p.t += dt; if (p.t > p.delay) p.y += 14 * dt; }
+  for (const p of splats) { p.t += dt; }
   for (let i = splats.length - 1; i >= 0; i--) if (splats[i].t > splats[i].life) splats.splice(i, 1);
   for (const p of floats) { p.t += rdt; p.y -= 34 * rdt; }
   for (let i = floats.length - 1; i >= 0; i--) if (floats[i].t > floats[i].life) floats.splice(i, 1);
@@ -559,6 +671,76 @@ function update(rdt) {
 
 // ---------- drawing ----------
 function ell(x, y, rx, ry, rot) { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), rot || 0, 0, TAU); }
+// a lumpy closed shape, so nothing looks like a perfect circle
+function blob(rad, seed, c) {
+  c = c || ctx; const n = 12, P = [];
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, rr = rad * (1 + 0.13 * Math.sin(i * 2.1 + seed) + 0.07 * Math.sin(i * 4.3 + seed * 2)); P.push(Math.cos(a) * rr, Math.sin(a) * rr); }
+  c.beginPath(); c.moveTo((P[0] + P[2 * n - 2]) / 2, (P[1] + P[2 * n - 1]) / 2);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; c.quadraticCurveTo(P[2 * i], P[2 * i + 1], (P[2 * i] + P[2 * j]) / 2, (P[2 * i + 1] + P[2 * j + 1]) / 2); }
+  c.closePath();
+}
+
+// The close-up skin: pores, fine lines, blotches, tiny hairs, broken veins.
+// Drawn once per blemish onto its own canvas, then reused every frame.
+function makeMacro(b) {
+  const N = 1024, c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d'), rp = b.px * N / 1500, m = N / 2;
+  for (let i = 0; i < 34; i++) {                                              // blotches
+    const bx = R(0, N), by = R(0, N), br = R(50, 170), g = x.createRadialGradient(bx, by, 0, bx, by, br);
+    const col = Math.random() < 0.7 ? '200,60,50' : '110,60,30';
+    g.addColorStop(0, `rgba(${col},${R(0.05, 0.11)})`); g.addColorStop(1, `rgba(${col},0)`);
+    x.fillStyle = g; x.fillRect(bx - br, by - br, br * 2, br * 2);
+  }
+  { const g = x.createRadialGradient(m, m, 0, m, m, rp * 4.6);                 // angry red around the spot
+    g.addColorStop(0, 'rgba(185,30,40,.5)'); g.addColorStop(0.5, 'rgba(190,40,50,.22)'); g.addColorStop(1, 'rgba(190,40,50,0)');
+    x.fillStyle = g; x.fillRect(0, 0, N, N); }
+  x.lineCap = 'round';
+  for (let i = 0; i < 1300; i++) {                                            // fine skin lines
+    const lx = R(0, N), ly = R(0, N), a = (Math.random() < 0.5 ? 0.6 : -0.6) + R(-0.35, 0.35), l = R(7, 20);
+    x.strokeStyle = `rgba(90,40,25,${R(0.04, 0.1)})`; x.lineWidth = R(0.6, 1.2);
+    x.beginPath(); x.moveTo(lx, ly); x.lineTo(lx + Math.cos(a) * l, ly + Math.sin(a) * l); x.stroke();
+  }
+  for (let i = 0; i < 1400; i++) {                                            // pores
+    const px = R(0, N), py = R(0, N), pr = R(0.9, 2.6);
+    x.fillStyle = `rgba(70,25,15,${R(0.14, 0.32)})`; x.beginPath(); x.ellipse(px, py, pr, pr * 0.8, 0, 0, TAU); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.13)'; x.beginPath(); x.ellipse(px + pr * 0.5, py + pr * 0.9, pr, pr * 0.45, 0, 0, TAU); x.fill();
+    if (Math.random() < 0.07) { x.fillStyle = 'rgba(235,220,140,.6)'; x.beginPath(); x.arc(px, py, pr * 0.55, 0, TAU); x.fill(); }   // clogged ones
+  }
+  for (let i = 0; i < 12; i++) {                                              // broken veins
+    let a = R(0, TAU), d = rp * R(1.2, 1.8), vx = m + Math.cos(a) * d, vy = m + Math.sin(a) * d;
+    x.strokeStyle = `rgba(165,20,35,${R(0.25, 0.45)})`; x.lineWidth = R(0.8, 1.6);
+    x.beginPath(); x.moveTo(vx, vy);
+    for (let k = 0; k < 14; k++) { a += R(-0.5, 0.5); vx += Math.cos(a) * rp * 0.2; vy += Math.sin(a) * rp * 0.2; x.lineTo(vx, vy); }
+    x.stroke();
+  }
+  for (let i = 0; i < 70; i++) {                                              // red speckle
+    const a = R(0, TAU), d = rp * R(1.1, 3.6);
+    x.fillStyle = `rgba(180,25,35,${R(0.1, 0.28)})`; x.beginPath(); x.arc(m + Math.cos(a) * d, m + Math.sin(a) * d, R(1, 3.2), 0, TAU); x.fill();
+  }
+  if (b.type === 'black') for (let i = 0; i < 26; i++) {                      // a crop of smaller blackheads nearby
+    const a = R(0, TAU), d = rp * R(1.7, 6.5), bx = m + Math.cos(a) * d, by = m + Math.sin(a) * d, br = R(1.6, 4.2);
+    x.fillStyle = 'rgba(120,70,40,.35)'; x.beginPath(); x.arc(bx, by, br * 1.5, 0, TAU); x.fill();
+    x.fillStyle = '#2b1d12'; x.beginPath(); x.arc(bx, by, br, 0, TAU); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.arc(bx - br * 0.3, by - br * 0.3, br * 0.3, 0, TAU); x.fill();
+  }
+  const stub = b.type === 'hair';
+  for (let i = 0; i < (stub ? 260 : 120); i++) {                              // tiny hairs (stubble near ingrown hairs)
+    const hx = R(0, N), hy = R(0, N), a = R(0.9, 1.9), l = stub ? R(6, 14) : R(12, 30);
+    x.strokeStyle = stub ? `rgba(35,22,15,${R(0.5, 0.85)})` : (Math.random() < 0.5 ? 'rgba(255,245,230,.28)' : 'rgba(60,40,30,.2)');
+    x.lineWidth = stub ? R(1.6, 2.6) : R(0.7, 1.2);
+    x.beginPath(); x.moveTo(hx, hy); x.quadraticCurveTo(hx + Math.cos(a) * l * 0.5 + 4, hy + Math.sin(a) * l * 0.5, hx + Math.cos(a) * l, hy + Math.sin(a) * l); x.stroke();
+    if (stub) { x.fillStyle = 'rgba(60,25,15,.35)'; x.beginPath(); x.arc(hx, hy, 2.2, 0, TAU); x.fill(); }
+  }
+  for (let i = 0; i < 6; i++) {                                               // greasy shine
+    const sx = R(0, N), sy = R(0, N), sr = R(60, 150), g = x.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    g.addColorStop(0, 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+  }
+  x.globalCompositeOperation = 'destination-in';                              // soft edge
+  const g = x.createRadialGradient(m, m, N * 0.36, m, m, N * 0.5);
+  g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, N, N);
+  return { c, half: 750 / b.px * b.r, b };
+}
 
 function drawBackdrop() {
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -609,17 +791,16 @@ function drawFace(p) {
   }
   hairFront(p);
 
-  // eyes
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const worry = Math.max(f.squint, f.ouch > 0 ? 1 : 0);
-  for (const sx of [-1, 1]) {
+  for (const sx of [-1, 1]) {                                                 // eyes and brows
     const ex = sx * 95, ey = -58;
-    ctx.strokeStyle = p.hair; ctx.lineWidth = 11;                             // brows
+    ctx.strokeStyle = p.hair; ctx.lineWidth = 11;
     ctx.beginPath(); ctx.moveTo(ex + sx * 38, -112 + worry * 8); ctx.lineTo(ex - sx * 34, -114 - worry * 16); ctx.stroke();
     ctx.strokeStyle = '#3a2520'; ctx.lineWidth = 8;
-    if (f.ouch > 0) {                                                         // > <
+    if (f.ouch > 0) {
       ctx.beginPath(); ctx.moveTo(ex + sx * 26, ey - 20); ctx.lineTo(ex - sx * 18, ey); ctx.lineTo(ex + sx * 26, ey + 20); ctx.stroke();
-    } else if (f.happy > 0) {                                                 // ^ ^
+    } else if (f.happy > 0) {
       ctx.beginPath(); ctx.arc(ex, ey + 10, 28, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
     } else {
       const open = f.blink > 0 ? 0.08 : 1 - 0.72 * f.squint;
@@ -628,11 +809,9 @@ function drawFace(p) {
       if (open > 0.5) { ctx.fillStyle = '#fff'; ell(ex + 5, ey - 4, 4, 4); ctx.fill(); }
     }
   }
-  // nose
-  ctx.strokeStyle = s.c; ctx.lineWidth = 7;
+  ctx.strokeStyle = s.c; ctx.lineWidth = 7;                                   // nose
   ctx.beginPath(); ctx.arc(0, 34, 26, Math.PI * 0.12, Math.PI * 0.88); ctx.stroke();
-  // mouth
-  if (f.ouch > 0) {
+  if (f.ouch > 0) {                                                           // mouth
     ctx.fillStyle = '#5a1a1a'; ell(0, 160, 34, 28); ctx.fill();
     ctx.fillStyle = '#e8707a'; ell(0, 174, 20, 11); ctx.fill();
   } else {
@@ -642,94 +821,150 @@ function drawFace(p) {
   }
 }
 
-// small red marks left behind after a blemish is done
-function drawDone(b) {
-  const h = clamp(b.heal / 4, 0, 1), bad = b.quality === 'bad';
-  const a = (bad ? 0.55 : 0.4) * (1 - h * (bad ? 0.5 : 0.95));
-  if (a > 0.01) {
-    const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * 2.4);
-    g.addColorStop(0, `rgba(205,50,45,${a})`); g.addColorStop(1, 'rgba(205,50,45,0)');
-    ctx.fillStyle = g; ell(b.x, b.y, b.r * 2.4, b.r * 2.4); ctx.fill();
+// A rope of gunk that comes out of the pore at (0,0) and coils up beside it.
+// kind: 'pus' (soft, wet), 'plug' (waxy blackhead plug, dark tip), 'core' (firm lump)
+function drawRope(len, w, seed, kind) {
+  if (len <= w * 0.2) return;
+  const stiff = kind === 'plug', ds = w * 0.42, n = Math.min(420, Math.ceil(len / ds)), P = [];
+  let x = 0, y = 0, a = -Math.PI / 2 + Math.sin(seed * 3) * 0.35;
+  const sg = Math.sin(seed * 7) > 0 ? 1 : -1;
+  for (let i = 0; i <= n; i++) {
+    const d = Math.min(i * ds, len), u = len - d;                            // u = distance from the tip
+    let rad = w * 0.5 * (1 + 0.16 * Math.sin(u / w * 1.3 + seed * 3) + 0.08 * Math.sin(u / w * 3.1 + seed));
+    rad *= Math.min(1, 0.55 + u / (w * 1.2));
+    P.push(x, y, rad, u);
+    const rho = w * ((stiff ? 2.9 : 2.3) + d / (w * (stiff ? 12 : 15))) / 0.9;  // curls tighter near the pore
+    a += sg * ds / rho + Math.sin(u / w * 0.5 + seed) * 0.03;
+    x += Math.cos(a) * ds; y += Math.sin(a) * ds;
   }
-  const ca = bad ? 0.7 : 0.75 * (1 - h);
-  if (ca > 0.02) { ctx.fillStyle = `rgba(120,25,25,${ca})`; ell(b.x, b.y, b.r * (bad ? 0.42 : 0.26), b.r * (bad ? 0.36 : 0.22)); ctx.fill(); }
-  if (b.blob > 0 && b.type === 'white') {                                     // leftover gunk, fades
-    ctx.globalAlpha = clamp(b.blob * 1.5, 0, 1);
-    ctx.fillStyle = '#fbf1bd'; ell(b.x + b.r * 0.3, b.y - b.r * 0.2, b.r * 0.55, b.r * 0.4, 0.5); ctx.fill();
-    ctx.globalAlpha = 1;
+  const L = P.length;
+  ctx.fillStyle = 'rgba(90,20,10,.22)';                                       // shadow on the skin
+  for (let i = L - 4; i >= 0; i -= 4) { ell(P[i] + w * 0.14, P[i + 1] + w * 0.22, P[i + 2] * 1.1, P[i + 2] * 1.1); ctx.fill(); }
+  ctx.fillStyle = stiff ? '#6f5628' : '#a39548';                              // outline
+  for (let i = L - 4; i >= 0; i -= 4) { ell(P[i], P[i + 1], P[i + 2] * 1.12, P[i + 2] * 1.12); ctx.fill(); }
+  for (let i = L - 4; i >= 0; i -= 4) {                                       // body
+    const u = P[i + 3];
+    if (stiff) {
+      const t = clamp((u - w) / (w * 5), 0, 1);
+      ctx.fillStyle = u < w * 0.9 ? '#33220f' : `hsl(${lerp(32, 46, t)},${lerp(50, 62, t)}%,${lerp(34, 80, t)}%)`;
+    } else if (kind === 'core') ctx.fillStyle = `hsl(50,55%,${70 + 8 * Math.sin(u / w * 2 + seed)}%)`;
+    else ctx.fillStyle = `hsl(${55 + 9 * Math.sin(u / w * 0.4 + seed)},${64}%,${80 + 6 * Math.sin(u / w * 0.9 + seed * 2)}%)`;
+    ell(P[i], P[i + 1], P[i + 2], P[i + 2]); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.55)';                                    // wet shine
+  for (let i = L - 4; i >= 0; i -= 8) { ell(P[i] - P[i + 2] * 0.3, P[i + 1] - P[i + 2] * 0.38, P[i + 2] * 0.32, P[i + 2] * 0.2, -0.6); ctx.fill(); }
+  if (!stiff) {                                                               // blood streaks
+    ctx.fillStyle = 'rgba(170,25,30,.75)';
+    for (let i = L - 4; i >= 0; i -= 4) if (Math.sin(P[i + 3] / w * 0.7 + seed * 5) > 0.9) { ell(P[i] + P[i + 2] * 0.2, P[i + 1] + P[i + 2] * 0.1, P[i + 2] * 0.35, P[i + 2] * 0.22, 0.8); ctx.fill(); }
+  }
+}
+
+function drawDrips(b) {
+  ctx.lineCap = 'round';
+  for (const d of b.drips) {
+    ctx.globalAlpha = 0.85; ctx.strokeStyle = d.col; ctx.lineWidth = d.w;
+    ctx.beginPath(); ctx.moveTo(b.x + d.x, b.y + d.y0); ctx.lineTo(b.x + d.x, b.y + d.y); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = d.col; ell(b.x + d.x, b.y + d.y, d.w * 0.95, d.w * 1.25); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ell(b.x + d.x - d.w * 0.3, b.y + d.y - d.w * 0.3, d.w * 0.25, d.w * 0.35); ctx.fill();
+  }
+}
+function drawBead(b) {                                                        // a bead of blood wells up at the end
+  if (b.bead <= 0) return;
+  const r = b.r * 0.3 * b.bead;
+  ctx.fillStyle = '#8c1015'; ell(b.x, b.y, r, r); ctx.fill();
+  ctx.fillStyle = '#c2242a'; ell(b.x - r * 0.15, b.y - r * 0.15, r * 0.7, r * 0.7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.7)'; ell(b.x - r * 0.35, b.y - r * 0.4, r * 0.25, r * 0.16, -0.6); ctx.fill();
+}
+function drawFingers(b, p) {                                                  // gloved fingertips
+  const r = b.r;
+  ctx.globalAlpha = clamp(p * 6, 0, 1);
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = `rgba(255,238,220,${0.3 * p})`; ell(b.x + sx * r * 1.75, b.y, r * 0.8, r * 1.35); ctx.fill();          // skin goes pale where pressed
+    const fx = b.x + sx * r * (3.7 - 1.75 * Math.min(p, 1.1));
+    const fg = ctx.createLinearGradient(fx - r * 0.3, 0, fx + sx * r * 3.5, 0);
+    fg.addColorStop(0, '#b4e6f8'); fg.addColorStop(1, '#5fb0d6');
+    ctx.fillStyle = fg; ell(fx + sx * r * 1.6, b.y + r * 0.25, r * 1.9, r * 1.25, sx * 0.1); ctx.fill();
+    ctx.strokeStyle = '#4a98bf'; ctx.lineWidth = r * 0.1; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ell(fx + sx * r * 1.2, b.y - r * 0.35, r * 0.9, r * 0.22, sx * 0.1); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// what is left behind: a raw hole that slowly calms down
+function drawDone(b) {
+  const h = clamp(b.heal / 5, 0, 1), bad = b.quality === 'bad', r = b.r;
+  const a = (bad ? 0.6 : 0.45) * (1 - h * (bad ? 0.4 : 0.9));
+  const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.6);
+  g.addColorStop(0, `rgba(195,40,45,${a})`); g.addColorStop(1, 'rgba(195,40,45,0)');
+  ctx.fillStyle = g; ell(b.x, b.y, r * 2.6, r * 2.6); ctx.fill();
+  const k = bad ? 1 : 1 - h;
+  if (k > 0.03) {
+    ctx.strokeStyle = `rgba(120,35,30,${0.35 * k})`; ctx.lineWidth = r * 0.05; ctx.lineCap = 'round';   // slack, wrinkled skin
+    for (let i = 0; i < 7; i++) { const an = i / 7 * TAU + b.seed; ctx.beginPath(); ctx.moveTo(b.x + Math.cos(an) * r * 0.55, b.y + Math.sin(an) * r * 0.55); ctx.lineTo(b.x + Math.cos(an + 0.2) * r * 1.15, b.y + Math.sin(an + 0.2) * r * 1.15); ctx.stroke(); }
+    ctx.save(); ctx.translate(b.x, b.y);
+    blob(r * (bad ? 0.5 : 0.36) * (0.5 + 0.5 * k), b.seed);
+    ctx.fillStyle = `rgba(90,14,18,${0.9 * k})`; ctx.fill();
+    ctx.strokeStyle = `rgba(200,70,70,${0.8 * k})`; ctx.lineWidth = r * 0.07; ctx.stroke();
+    ctx.restore();
   }
 }
 
 function drawWhite(b, act) {
-  const p = b.p, r = b.r;
-  const inZone = act && p >= b.lo && p <= b.hi;
-  const jx = inZone ? R(-1, 1) * r * 0.05 : 0, jy = inZone ? R(-1, 1) * r * 0.05 : 0;
-  const rr = r * (2.5 + p * 0.7);
+  const p = act ? b.p : 0, r = b.r, flow = b.phase === 'flow';
+  const inZ = act && p >= b.zl && p <= b.zh;
+  const jx = inZ ? R(-1, 1) * r * 0.05 : 0, jy = inZ ? R(-1, 1) * r * 0.05 : 0;
+  const swell = flow ? 0.28 * b.res : 0.28 * b.ripe;
+  const rr = r * (3 + p * 0.6);
   let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, rr);
-  g.addColorStop(0, `rgba(205,45,40,${0.5 + 0.25 * p})`); g.addColorStop(1, 'rgba(205,45,40,0)');
+  g.addColorStop(0, `rgba(190,35,40,${0.55 + 0.2 * p})`); g.addColorStop(0.6, 'rgba(150,30,70,.16)'); g.addColorStop(1, 'rgba(190,35,40,0)');
   ctx.fillStyle = g; ell(b.x, b.y, rr, rr); ctx.fill();
-  ctx.save(); ctx.translate(b.x + jx, b.y + jy); ctx.scale(1 - 0.16 * p, 1 + 0.2 * p);
-  const br = r * (1 + 0.18 * p);
+  ctx.save(); ctx.translate(b.x + jx, b.y + jy); ctx.scale(1 - 0.14 * p, 1 + 0.16 * p);
+  const br = r * (1.0 + swell * 0.8 + 0.08 * p);
+  ctx.fillStyle = 'rgba(110,20,25,.2)'; ell(br * 0.1, br * 0.14, br * 0.95, br * 0.95); ctx.fill();          // shadow, so it looks raised
   g = ctx.createRadialGradient(-br * 0.25, -br * 0.3, 0, 0, 0, br);
-  g.addColorStop(0, '#ffc9b8'); g.addColorStop(0.62, '#e8776a'); g.addColorStop(1, 'rgba(214,72,62,0)');
+  g.addColorStop(0, '#f6bba8'); g.addColorStop(0.45, '#e07060'); g.addColorStop(0.8, 'rgba(188,52,58,.8)'); g.addColorStop(1, 'rgba(170,40,55,0)');
   ctx.fillStyle = g; ell(0, 0, br, br); ctx.fill();
-  const hr = r * (0.42 + 0.3 * p);
-  g = ctx.createRadialGradient(-hr * 0.3, -hr * 0.35, 0, 0, 0, hr);
-  g.addColorStop(0, '#fffef2'); g.addColorStop(1, '#efd987');
-  ctx.fillStyle = g; ell(0, 0, hr, hr); ctx.fill();
-  ctx.strokeStyle = 'rgba(150,105,40,.35)'; ctx.lineWidth = r * 0.05; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.85)'; ell(-hr * 0.35, -hr * 0.4, hr * 0.22, hr * 0.14, -0.6); ctx.fill();
+  if (!flow) {                                                                // the head: pus under tight skin
+    const hr = r * (0.5 + 0.25 * b.ripe + 0.12 * p);
+    blob(hr, b.seed);
+    g = ctx.createRadialGradient(-hr * 0.3, -hr * 0.35, 0, 0, 0, hr);
+    g.addColorStop(0, '#fffde6'); g.addColorStop(0.6, '#ece38c'); g.addColorStop(1, '#bfc25c');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.fillStyle = `rgba(240,150,130,${0.3 * (1 - b.ripe)})`; ctx.fill();    // skin thins as it ripens
+    ctx.strokeStyle = 'rgba(130,110,40,.45)'; ctx.lineWidth = r * 0.05; ctx.stroke();
+    if (b.ripe > 0.5) { ctx.fillStyle = '#fff'; ell(0, 0, hr * 0.16, hr * 0.16); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ell(-hr * 0.35, -hr * 0.42, hr * 0.26, hr * 0.14, -0.6); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ell(hr * 0.3, hr * 0.38, hr * 0.1, hr * 0.06, -0.6); ctx.fill();
+  } else {                                                                    // torn open
+    blob(r * 0.38, b.seed); ctx.fillStyle = '#5e0f12'; ctx.fill();
+    ctx.strokeStyle = '#c23a3a'; ctx.lineWidth = r * 0.07; ctx.stroke();
+    if (b.res > 0) { ctx.fillStyle = '#f3ecae'; ell(0, 0, r * 0.24 * (0.6 + 0.5 * p), r * 0.22 * (0.6 + 0.5 * p)); ctx.fill(); }
+  }
   ctx.restore();
-  if (act && p > 0.01) {                                                      // gloved fingertips
-    ctx.globalAlpha = clamp(p * 6, 0, 1);
-    for (const sx of [-1, 1]) {
-      const fx = b.x + sx * r * (3.7 - 1.75 * Math.min(p, 1.1));
-      const fg = ctx.createLinearGradient(fx - r * 0.3, 0, fx + sx * r * 3.5, 0);
-      fg.addColorStop(0, '#b4e6f8'); fg.addColorStop(1, '#5fb0d6');
-      ctx.fillStyle = fg; ell(fx + sx * r * 1.6, b.y + r * 0.25, r * 1.9, r * 1.25, sx * 0.1); ctx.fill();
-      ctx.strokeStyle = '#4a98bf'; ctx.lineWidth = r * 0.1; ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  }
-}
-
-// a creamy plug: starts at (0,0) and grows upward. All lengths in current units.
-function drawWorm(len, w, seed, total, dark) {
-  if (len <= 0) return;
-  const pts = [], step = Math.max(w * 0.4, total / 160);
-  for (let d = 0; ; d += step) {
-    const dd = Math.min(d, len), u = len - dd;
-    const lat = Math.sin(u / w * 0.5 + seed) * w * 0.95 * Math.min(1, dd / (w * 2.5));
-    const sag = Math.pow(dd / total, 2) * total;
-    pts.push(lat + sag * 0.3, -dd + sag * 0.32);
-    if (d >= len) break;
-  }
-  const path = (from) => { ctx.beginPath(); ctx.moveTo(pts[from], pts[from + 1]); for (let i = from + 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); };
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  path(0); ctx.strokeStyle = '#b39a58'; ctx.lineWidth = w * 1.14; ctx.stroke();
-  path(0); ctx.strokeStyle = '#f4e8b6'; ctx.lineWidth = w; ctx.stroke();
-  path(0); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = w * 0.28; ctx.stroke();
-  if (dark && pts.length >= 4) {                                              // the dark cap that was at the surface
-    const n = pts.length, from = Math.max(0, n - 2 - 2 * Math.ceil(w * 0.7 / step));
-    path(from); ctx.strokeStyle = '#4b3621'; ctx.lineWidth = w * 0.98; ctx.stroke();
-  }
+  drawDrips(b);
+  if (flow) { ctx.save(); ctx.translate(b.x, b.y); drawRope((1 - b.res) * b.ropeLen, b.w, b.seed, 'pus'); ctx.restore(); }
+  drawBead(b);
+  if (act && p > 0.01) drawFingers(b, p);
 }
 
 function drawBlack(b, act) {
-  const r = b.r, p = b.p;
-  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.6);
-  const red = 0.22 + (act ? 0.3 * p + Math.min(0.3, b.bruise * 0.3) : 0);
-  g.addColorStop(0, `rgba(205,55,45,${red})`); g.addColorStop(1, 'rgba(205,55,45,0)');
-  ctx.fillStyle = g; ell(b.x, b.y, r * 2.6, r * 2.6); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,.18)'; ell(b.x, b.y, r * 0.66, r * 0.58); ctx.fill();       // pore rim
-  ctx.fillStyle = '#2e1f14'; ell(b.x, b.y, r * 0.5, r * 0.43); ctx.fill();
-  ctx.save(); ctx.translate(b.x, b.y);
-  drawWorm(b.prog * b.wormPx / S(), r * 0.62, b.seed, b.wormPx / S(), true);
-  ctx.restore();
+  const r = b.r, p = act ? b.p : 0;
+  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.8);
+  g.addColorStop(0, `rgba(195,50,45,${0.28 + 0.3 * p + Math.min(0.3, b.red * 0.3)})`); g.addColorStop(1, 'rgba(195,50,45,0)');
+  ctx.fillStyle = g; ell(b.x, b.y, r * 2.8, r * 2.8); ctx.fill();
+  ctx.fillStyle = 'rgba(255,235,215,.25)'; ell(b.x - r * 0.1, b.y - r * 0.12, r * 0.86, r * 0.78); ctx.fill();   // raised rim
+  ctx.fillStyle = 'rgba(70,20,10,.4)'; ell(b.x, b.y, r * 0.7, r * 0.62); ctx.fill();
+  ctx.save(); ctx.translate(b.x, b.y); blob(r * 0.5, b.seed); ctx.fillStyle = '#24170c'; ctx.fill(); ctx.restore();
+  if (b.prog < 1) {
+    if (b.prog <= 0.01) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ell(b.x - r * 0.15, b.y - r * 0.18, r * 0.16, r * 0.1, -0.6); ctx.fill(); }
+    ctx.save(); ctx.translate(b.x, b.y); drawRope(b.prog * b.ropeLen, b.w, b.seed, 'plug'); ctx.restore();
+  }
+  drawDrips(b); drawBead(b);
   if (act) {                                                                  // metal extractor loop
-    const rr = r * (1.45 - 0.12 * p), a = 0.75;
+    const rr = r * (1.5 - 0.14 * p), a = 0.75;
     ctx.lineCap = 'round';
     const hx = b.x + Math.cos(a) * rr, hy = b.y + Math.sin(a) * rr;
+    ctx.strokeStyle = `rgba(255,238,220,${0.35 * p})`; ctx.lineWidth = r * 0.7; ctx.beginPath(); ctx.arc(b.x, b.y, rr, 0, TAU); ctx.stroke();
     for (const [col, lw] of [['#6d7b86', 0.42], ['#dfe7ec', 0.26]]) {
       ctx.strokeStyle = col; ctx.lineWidth = r * lw;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a) * r * 30, hy + Math.sin(a) * r * 30); ctx.stroke();
@@ -747,53 +982,58 @@ function hairTail(x, y, ang, len, seed, unit) {
   }
 }
 function drawHair(b, act) {
-  const r = b.r, u = 1 / S();
-  const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.4);
-  g.addColorStop(0, 'rgba(205,45,40,.5)'); g.addColorStop(1, 'rgba(205,45,40,0)');
-  ctx.fillStyle = g; ell(b.x, b.y, r * 2.4, r * 2.4); ctx.fill();
-  const bg = ctx.createRadialGradient(b.x - r * 0.25, b.y - r * 0.3, 0, b.x, b.y, r);
-  bg.addColorStop(0, '#ffc4b2'); bg.addColorStop(0.7, '#e57f70'); bg.addColorStop(1, 'rgba(214,72,62,0)');
-  ctx.fillStyle = bg; ell(b.x, b.y, r, r); ctx.fill();
-  ctx.strokeStyle = 'rgba(40,24,16,.55)'; ctx.lineWidth = r * 0.12; ctx.lineCap = 'round';   // hair curled under the skin
+  const r = b.r, u = 1 / S(), grip = act && b.grip, tens = grip ? clamp(b.tens, 0, 1.1) : 0;
+  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.8);
+  g.addColorStop(0, 'rgba(195,40,40,.55)'); g.addColorStop(0.6, 'rgba(150,30,70,.14)'); g.addColorStop(1, 'rgba(195,40,40,0)');
+  ctx.fillStyle = g; ell(b.x, b.y, r * 2.8, r * 2.8); ctx.fill();
+  let t = { x: b.x + r * 0.25, y: b.y - r * 0.9 }, ax = 0.27, ay = -0.96;
+  if (grip) {
+    t = { x: cam.x + (G.ptr.x - W / 2 - shx) * u, y: cam.y + (G.ptr.y - CY - shy) * u };
+    const d = Math.hypot(t.x - b.x, t.y - b.y) || 1; ax = (t.x - b.x) / d; ay = (t.y - b.y) / d;
+  }
+  const lift = r * (0.25 + 1.5 * tens), apx = b.x + ax * lift, apy = b.y + ay * lift;     // skin tents up as you pull
+  ctx.fillStyle = 'rgba(110,20,25,.25)'; ell(b.x + r * 0.1, b.y + r * 0.14, r * 0.95, r * 0.95); ctx.fill();
+  g = ctx.createRadialGradient(apx, apy, 0, b.x, b.y, r * 1.2);
+  g.addColorStop(0, '#f9c8b4'); g.addColorStop(0.5, '#e27a6a'); g.addColorStop(0.85, 'rgba(195,60,62,.7)'); g.addColorStop(1, 'rgba(190,50,55,0)');
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(b.x - ay * r * 1.1, b.y + ax * r * 1.1);
+  ctx.quadraticCurveTo(b.x + ax * lift * 0.4 - ay * r * 0.35, b.y + ay * lift * 0.4 + ax * r * 0.35, apx, apy);
+  ctx.quadraticCurveTo(b.x + ax * lift * 0.4 + ay * r * 0.35, b.y + ay * lift * 0.4 - ax * r * 0.35, b.x + ay * r * 1.1, b.y - ax * r * 1.1);
+  ctx.arc(b.x, b.y, r * 1.1, Math.atan2(-ax, ay), Math.atan2(ax, -ay)); ctx.closePath(); ctx.fill();
   const left = clamp(1 - b.L / b.len, 0, 1);
-  ctx.beginPath(); ctx.arc(b.x, b.y + r * 0.12, r * 0.48, Math.PI * 1.1, Math.PI * (1.1 + 1.5 * left)); ctx.stroke();
-  ctx.fillStyle = '#3a1d16'; ell(b.x, b.y, r * 0.16, r * 0.16); ctx.fill();
-  // the hair itself
-  ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = Math.max(2.4 * u, r * 0.1); ctx.lineJoin = 'round';
-  ctx.beginPath(); ctx.moveTo(b.x, b.y);
-  if (act && b.grip) {
-    const t = { x: cam.x + (G.ptr.x - W / 2 - shx) * u, y: cam.y + (G.ptr.y - CY - shy) * u };
-    const d = Math.hypot(t.x - b.x, t.y - b.y), wob = Math.sin(G.t * 60) * clamp(b.tens - 0.6, 0, 1) * 3 * u;
-    ctx.quadraticCurveTo((b.x + t.x) / 2 + wob, (b.y + t.y) / 2 + wob, t.x, t.y);
-    hairTail(t.x, t.y, Math.atan2(t.y - b.y, t.x - b.x), Math.max(0, b.L * u - d), b.seed, u);
+  ctx.strokeStyle = 'rgba(35,20,14,.6)'; ctx.lineWidth = r * 0.11; ctx.lineCap = 'round';   // the hair coiled under the skin
+  ctx.beginPath();
+  for (let i = 0; i <= 40 * left; i++) { const an = i * 0.26 + b.seed, rad = r * (0.16 + 0.011 * i); ctx.lineTo(b.x + Math.cos(an) * rad, b.y + Math.sin(an) * rad * 0.9); }
+  ctx.stroke();
+  ctx.fillStyle = '#f1e9a6'; ell(apx, apy, r * 0.22, r * 0.2); ctx.fill();                   // little pus head at the exit
+  ctx.fillStyle = '#3a1d16'; ell(apx, apy, r * 0.1, r * 0.1); ctx.fill();
+  drawDrips(b); drawBead(b);
+  ctx.strokeStyle = '#1f130d'; ctx.lineWidth = Math.max(3 * u, r * 0.11); ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(apx, apy);
+  if (grip) {
+    const d = Math.hypot(G.ptr.x - w2s(b.x, b.y).x, G.ptr.y - w2s(b.x, b.y).y);
+    const slack = clamp((b.rest - d) * u, 0, 40 * u), wob = Math.sin(G.t * 70) * clamp(tens - 0.7, 0, 1) * 4 * u;
+    ctx.quadraticCurveTo((apx + t.x) / 2 + wob - ay * slack, (apy + t.y) / 2 + wob + slack, t.x, t.y);
+    hairTail(t.x, t.y, Math.atan2(ay, ax), Math.max(0, (b.L - b.rest) * u), b.seed, u);
     ctx.stroke();
-    // tweezers
-    const a = Math.atan2(t.y - b.y, t.x - b.x);
-    ctx.lineWidth = 7 * u;
+    ctx.lineWidth = 7 * u; const a = Math.atan2(ay, ax);                       // tweezers
     for (const side of [-1, 1]) {
       ctx.strokeStyle = side < 0 ? '#6d7b86' : '#cfd9df';
       ctx.beginPath(); ctx.moveTo(t.x, t.y);
       ctx.lineTo(t.x + Math.cos(a + side * 0.13) * 400 * u, t.y + Math.sin(a + side * 0.13) * 400 * u); ctx.stroke();
     }
-  } else {
-    ctx.lineTo(b.x + r * 0.25, b.y - r * 0.9);                               // the stub you grab
-    hairTail(b.x + r * 0.25, b.y - r * 0.9, -1.2, b.L * u, b.seed, u);
-    ctx.stroke();
-  }
+  } else { hairTail(apx, apy, -1.2, 26 * u + b.L * u, b.seed, u); ctx.stroke(); }
 }
 
 function drawBlemishes() {
   for (const b of G.patient.list) {
     const act = b === G.active && G.state === 'zoom';
-    if (act && cam.z > 2) {                                                   // pores show up when you zoom in
-      ctx.fillStyle = 'rgba(60,20,10,.09)';
-      for (let i = 0; i < b.pores.length; i += 2) { ell(b.x + b.pores[i], b.y + b.pores[i + 1], b.r * 0.055, b.r * 0.045); ctx.fill(); }
-    }
-    if (b.state === 'done') { drawDone(b); continue; }
+    if (b.state === 'done' && b.clean) { drawDone(b); continue; }
     if (b.type === 'white') drawWhite(b, act);
     else if (b.type === 'black') drawBlack(b, act);
+    else if (b.state === 'done') { drawDone(b); drawDrips(b); drawBead(b); }
     else drawHair(b, act);
-    if (G.state === 'face') {                                                 // "tap me" ring
+    if (G.state === 'face' && b.state === 'active') {                         // "tap me" ring
       const k = (G.t * 1.2 + b.seed) % 1;
       ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - k)})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (1.3 + k * 1.6), 0, TAU); ctx.stroke();
@@ -802,54 +1042,78 @@ function drawBlemishes() {
 }
 
 function drawGauge(b) {
-  const s = w2s(b.x, b.y), Rg = b.mega ? 122 : 98, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
-  let v, lo, hi, max;
-  if (b.type === 'white') { v = b.p; lo = b.lo; hi = b.hi; max = 1.12; }
-  else if (b.type === 'black') { v = b.p; lo = b.lo; hi = b.hi; max = 1; }
-  else { v = clamp(b.tens, 0, 1.1); lo = 0; hi = 0.75; max = 1.1; }
+  const s = w2s(b.x, b.y), Rg = b.mega ? 126 : 102, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
+  const hair = b.type === 'hair', v = hair ? clamp(b.tens, 0, 1.05) : b.p, max = hair ? 1.05 : 1.1;
+  const lo = b.zl, hi = b.zh;
   const ang = x => a0 + sweep * clamp(x / max, 0, 1);
-  const inZone = v >= lo && v <= hi && (b.type !== 'hair' || b.grip), over = v > hi;
+  const inZone = v >= lo && v <= hi && (!hair || b.grip), over = v > hi;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(20,50,50,.35)'; ctx.lineWidth = 18; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, a0, a0 + sweep); ctx.stroke();
+  ctx.strokeStyle = 'rgba(30,10,10,.45)'; ctx.lineWidth = 18; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, a0, a0 + sweep); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, a0, a0 + sweep); ctx.stroke();
   ctx.lineCap = 'butt';
-  ctx.strokeStyle = '#ff6b6b'; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, ang(hi), a0 + sweep); ctx.stroke();
-  ctx.strokeStyle = inZone ? '#7dffb0' : '#2fd17c'; ctx.lineWidth = inZone ? 16 + Math.sin(G.t * 30) * 2 : 12;
+  ctx.strokeStyle = '#ff5050'; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, ang(hi), a0 + sweep); ctx.stroke();
+  ctx.strokeStyle = inZone ? '#8dffba' : '#2fd17c'; ctx.lineWidth = inZone ? 16 + Math.sin(G.t * 30) * 2 : 12;
   ctx.beginPath(); ctx.arc(s.x, s.y, Rg, ang(lo), ang(hi)); ctx.stroke();
   const a = ang(v), mx = s.x + Math.cos(a) * Rg, my = s.y + Math.sin(a) * Rg;
-  ctx.fillStyle = over ? '#ff3b3b' : '#fff'; ctx.strokeStyle = '#1c3b3a'; ctx.lineWidth = 4;
+  ctx.fillStyle = over ? '#ff3b3b' : '#fff'; ctx.strokeStyle = '#1c2b2a'; ctx.lineWidth = 4;
   ell(mx, my, 12, 12); ctx.fill(); ctx.stroke();
+  // how much is left: a thin ring inside the gauge
+  const done = b.type === 'white' ? (b.phase === 'build' ? b.ripe * 0.12 : 0.12 + 0.88 * (1 - b.res)) : b.type === 'black' ? b.prog : b.L / b.len;
+  ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(30,10,10,.35)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(s.x, s.y, Rg - 17, a0, a0 + sweep); ctx.stroke();
+  if (done > 0.005) { ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(s.x, s.y, Rg - 17, a0, a0 + sweep * clamp(done, 0, 1)); ctx.stroke(); }
   ctx.textAlign = 'center'; ctx.font = '800 16px ui-rounded,"Trebuchet MS",system-ui,sans-serif';
   let label = G.hint;
-  if (b.type === 'hair' && b.L > 0) label = Math.round(b.L / 6) + ' mm' + (b.mega && b.L > 500 ? ' · it keeps going!' : '');
-  if (b.type === 'black' && b.prog > 0) label = Math.round(b.prog * 100) + '%';
-  const ty = Math.min(H - 26, s.y + Rg + 44);
-  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,50,50,.55)'; ctx.strokeText(label, W / 2, ty);
+  if (hair && b.L > 40) label = Math.round(b.L / 6) + ' mm' + (b.mega && b.L > 500 ? ' · it keeps going!' : '');
+  if (b.type === 'black' && b.prog > 0.1) label = Math.round(b.prog * 100) + '% out';
+  if (b.type === 'white' && b.phase === 'flow' && b.res < 0.85) label = G.ml.toFixed(1) + ' ml out';
+  const ty = Math.min(H - 26, s.y + Rg + 46);
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(30,10,10,.6)'; ctx.lineJoin = 'round'; ctx.strokeText(label, W / 2, ty);
   ctx.fillStyle = '#fff'; ctx.fillText(label, W / 2, ty);
 }
 
 function drawEffects() {
+  if (G.wipe && G.wipe.t > 0) {                                               // gauze pad
+    const w = G.wipe, k = w.t / w.dur, s = w2s(w.b.x, w.b.y), x = lerp(-260, W + 260, k);
+    ctx.save(); ctx.translate(x, s.y + 10); ctx.rotate(-0.12);
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.roundRect(-150, -170, 320, 370, 26); ctx.fill();
+    ctx.fillStyle = '#fbfaf4'; ctx.beginPath(); ctx.roundRect(-160, -185, 320, 370, 26); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,160,150,.25)'; ctx.lineWidth = 1.5;
+    for (let i = -150; i < 160; i += 14) { ctx.beginPath(); ctx.moveTo(i, -180); ctx.lineTo(i, 180); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-155, i * 1.15); ctx.lineTo(155, i * 1.15); ctx.stroke(); }
+    if (k > 0.45) { ctx.fillStyle = 'rgba(226,220,132,.8)'; ell(-60, 10, 60, 40, 0.4); ctx.fill(); ctx.fillStyle = 'rgba(170,30,30,.6)'; ell(-30, 30, 22, 14, 0.2); ctx.fill(); }
+    ctx.restore();
+  }
   for (const p of splats) {                                                   // gunk on the "lens"
     if (p.t < p.delay) continue;
-    const a = clamp((p.life - p.t) / 0.8, 0, 1), grow = clamp((p.t - p.delay) * 12, 0, 1);
-    ctx.globalAlpha = a * 0.92; ctx.fillStyle = '#fbf2c0';
-    for (let i = 0; i < p.blobs.length; i += 3) { ell(p.x + p.blobs[i], p.y + p.blobs[i + 1] + (i % 2 ? (p.t - p.delay) * 10 : 0), p.blobs[i + 2] * grow, p.blobs[i + 2] * grow * 1.15); ctx.fill(); }
+    const age = p.t - p.delay, a = clamp((p.life - p.t) / 0.8, 0, 1), grow = clamp(age * 12, 0, 1);
+    ctx.globalAlpha = a * 0.94; ctx.fillStyle = p.col;
+    for (let i = 0; i < p.blobs.length; i += 3) { ell(p.x + p.blobs[i], p.y + p.blobs[i + 1], p.blobs[i + 2] * grow, p.blobs[i + 2] * grow * 1.12); ctx.fill(); }
+    const dl = Math.min(p.drip, age * 70);                                    // it runs down the glass
+    ctx.strokeStyle = p.col; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y + dl); ctx.stroke();
+    ell(p.x, p.y + dl, 7, 9); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ell(p.x - 6, p.y - 6, 5, 3, -0.6); ctx.fill();
     ctx.globalAlpha = 1;
   }
   for (const f of flyers) {
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
-    if (f.kind === 'worm') drawWorm(f.len, f.w, f.seed, Math.max(f.len, 200), f.dark);
+    if (f.kind === 'rope') drawRope(f.len, f.w, f.seed, f.rk);
     else {
-      ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#1f130d'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(0, 0); hairTail(0, 0, Math.PI, f.len, 3, 1); ctx.stroke();
-      if (f.bulb) { ctx.fillStyle = '#fff6d8'; ell(0, 0, 5, 4); ctx.fill(); }
+      if (f.bulb) { ctx.fillStyle = '#f3ecae'; ell(0, 0, 9, 6); ctx.fill(); ctx.fillStyle = '#c2242a'; ell(3, 1, 3, 2); ctx.fill(); }
     }
     ctx.restore();
   }
   for (const p of parts) {
-    const sp = Math.hypot(p.vx, p.vy), st = 1 + Math.min(1.2, sp / 700), k = 1 - p.t / p.life;
-    ctx.fillStyle = p.col; ctx.strokeStyle = 'rgba(110,80,30,.35)'; ctx.lineWidth = 1;
+    const sp = Math.hypot(p.vx, p.vy), st = 1 + Math.min(1.4, sp / 600), k = 1 - p.t / p.life;
+    ctx.fillStyle = p.col; ctx.strokeStyle = 'rgba(90,60,20,.4)'; ctx.lineWidth = 1;
     ell(p.x, p.y, p.r * st * (0.4 + 0.6 * k), p.r / st * (0.4 + 0.6 * k) + 1, Math.atan2(p.vy, p.vx)); ctx.fill(); ctx.stroke();
+  }
+  if (G.state === 'zoom' || G.redFx > 0) {                                    // dark edges, red when it hurts
+    const g = ctx.createRadialGradient(W / 2, CY, Math.min(W, H) * 0.35, W / 2, CY, Math.max(W, H) * 0.75);
+    const red = Math.max(G.redFx, clamp((G.pain - 55) / 45, 0, 1) * (0.6 + 0.4 * Math.sin(G.t * 8)));
+    g.addColorStop(0, 'rgba(60,0,0,0)'); g.addColorStop(1, `rgba(${Math.round(lerp(50, 210, red))},0,0,${G.macroA * lerp(0.42, 0.6, red)})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
   for (const p of sparks) {
     const k = Math.sin(Math.PI * p.t / p.life), r = p.r * k;
@@ -862,8 +1126,8 @@ function drawEffects() {
     const k = f.t / f.life, sc = k < 0.15 ? lerp(0.4, 1.15, k / 0.15) : 1;
     ctx.globalAlpha = clamp((1 - k) * 3, 0, 1);
     ctx.font = `900 ${Math.round(f.size * sc)}px ui-rounded,"Trebuchet MS",system-ui,sans-serif`;
-    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,50,50,.7)'; ctx.lineJoin = 'round';
-    ctx.strokeText(f.text, clamp(f.x, 90, W - 90), f.y); ctx.fillStyle = f.col; ctx.fillText(f.text, clamp(f.x, 90, W - 90), f.y);
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(30,10,10,.75)'; ctx.lineJoin = 'round';
+    ctx.strokeText(f.text, clamp(f.x, 100, W - 100), f.y); ctx.fillStyle = f.col; ctx.fillText(f.text, clamp(f.x, 100, W - 100), f.y);
     ctx.globalAlpha = 1;
   }
 }
@@ -880,8 +1144,7 @@ function drawHUD() {
   ctx.textAlign = 'center'; ctx.fillStyle = '#ff5d73'; ctx.font = '900 26px ' + font;
   ctx.fillText(String(G.score), W / 2, y + (G.combo > 1 ? 23 : 29));
   if (G.combo > 1) { ctx.fillStyle = '#f0a500'; ctx.font = '800 13px ' + font; ctx.fillText('x' + G.combo + ' COMBO', W / 2, y + 44); }
-  // pain bar with a tiny face
-  const bw = Math.min(110, w * 0.26), bx = x + w - bw - 52, by = y + 24;
+  const bw = Math.min(110, w * 0.26), bx = x + w - bw - 52, by = y + 24;      // pain bar with a tiny face
   ctx.fillStyle = '#e6efe9'; ctx.beginPath(); ctx.roundRect(bx, by, bw, 10, 5); ctx.fill();
   const pp = clamp(G.pain / 100, 0, 1);
   if (pp > 0.02) { ctx.fillStyle = pp > 0.7 ? '#ff4d4d' : pp > 0.4 ? '#ffa23a' : '#2fd17c'; ctx.beginPath(); ctx.roundRect(bx, by, Math.max(10, bw * pp), 10, 5); ctx.fill(); }
@@ -913,6 +1176,11 @@ function draw() {
     const s = S();
     ctx.setTransform(DPR * s, 0, 0, DPR * s, DPR * (W / 2 - cam.x * s + shx), DPR * (CY - cam.y * s + shy));
     drawFace(G.patient);
+    if (G.macro && G.macroA > 0.01) {
+      const m = G.macro; ctx.globalAlpha = G.macroA;
+      ctx.drawImage(m.c, m.b.x - m.half, m.b.y - m.half, m.half * 2, m.half * 2);
+      ctx.globalAlpha = 1;
+    }
     drawBlemishes();
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (G.state === 'zoom' && G.active && G.active.state === 'active' && G.nextT < 0) drawGauge(G.active);
@@ -930,6 +1198,7 @@ function showResult() {
   $('rFace').textContent = G.faceScore;
   $('rTotal').textContent = G.score;
   $('rBest').textContent = save.d.best;
+  $('rMl').textContent = G.ml.toFixed(1) + ' ml';
   $('rHair').textContent = save.d.hair + ' mm';
   $('next').textContent = G.stormed ? 'Try again' : 'Next patient';
   const els = $('rStars').children;
