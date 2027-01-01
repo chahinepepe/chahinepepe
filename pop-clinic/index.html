@@ -927,7 +927,7 @@ function makeMacro(b) {
     x.fillStyle = g; x.fillRect(bx - br, by - br, br * 2, br * 2);
   }
   { const g = x.createRadialGradient(m, m, 0, m, m, rp * 4.6);                 // angry red around the spot
-    g.addColorStop(0, 'rgba(185,30,40,.5)'); g.addColorStop(0.5, 'rgba(190,40,50,.22)'); g.addColorStop(1, 'rgba(190,40,50,0)');
+    g.addColorStop(0, 'rgba(185,30,40,.22)'); g.addColorStop(0.5, 'rgba(190,40,50,.12)'); g.addColorStop(1, 'rgba(190,40,50,0)');
     x.fillStyle = g; x.fillRect(0, 0, N, N); }
   x.lineCap = 'round';
   for (let i = 0; i < 1300; i++) {                                            // fine skin lines
@@ -940,6 +940,11 @@ function makeMacro(b) {
     x.fillStyle = `rgba(70,25,15,${R(0.14, 0.32)})`; x.beginPath(); x.ellipse(px, py, pr, pr * 0.8, 0, 0, TAU); x.fill();
     x.fillStyle = 'rgba(255,255,255,.13)'; x.beginPath(); x.ellipse(px + pr * 0.5, py + pr * 0.9, pr, pr * 0.45, 0, 0, TAU); x.fill();
     if (Math.random() < 0.07) { x.fillStyle = 'rgba(235,220,140,.6)'; x.beginPath(); x.arc(px, py, pr * 0.55, 0, TAU); x.fill(); }   // clogged ones
+  }
+  for (let i = 0; i < 900; i++) {                                             // ink stipple and little hatch marks
+    const ix = R(0, N), iy = R(0, N);
+    x.fillStyle = `rgba(29,21,18,${R(0.1, 0.3)})`; x.beginPath(); x.arc(ix, iy, R(0.7, 1.7), 0, TAU); x.fill();
+    if (i % 6 === 0) { x.strokeStyle = 'rgba(29,21,18,.22)'; x.lineWidth = 1.1; x.beginPath(); x.moveTo(ix, iy); x.lineTo(ix + R(5, 11), iy + R(3, 8)); x.stroke(); }
   }
   for (let i = 0; i < 12; i++) {                                              // broken veins
     let a = R(0, TAU), d = rp * R(1.2, 1.8), vx = m + Math.cos(a) * d, vy = m + Math.sin(a) * d;
@@ -1452,8 +1457,8 @@ function drawRope(len, w, seed, kind) {
   const L = P.length;
   ctx.fillStyle = 'rgba(90,20,10,.22)';                                       // shadow on the skin
   for (let i = L - 4; i >= 0; i -= 4) { ell(P[i] + w * 0.14, P[i + 1] + w * 0.22, P[i + 2] * 1.1, P[i + 2] * 1.1); ctx.fill(); }
-  ctx.fillStyle = stiff ? '#6f5628' : kind === 'wax' ? '#6b4208' : '#a39548';  // outline
-  for (let i = L - 4; i >= 0; i -= 4) { ell(P[i], P[i + 1], P[i + 2] * 1.12, P[i + 2] * 1.12); ctx.fill(); }
+  ctx.fillStyle = stiff ? '#2e2210' : kind === 'wax' ? '#3d2604' : '#3f3512';  // outline
+  for (let i = L - 4; i >= 0; i -= 4) { ell(P[i], P[i + 1], P[i + 2] * 1.1, P[i + 2] * 1.1); ctx.fill(); }
   for (let i = L - 4; i >= 0; i -= 4) {                                       // body
     const u = P[i + 3];
     if (stiff) {
@@ -1477,7 +1482,7 @@ function drawDrips(b) {
   for (const d of b.drips) {
     ctx.globalAlpha = 0.85; ctx.strokeStyle = d.col; ctx.lineWidth = d.w;
     ctx.beginPath(); ctx.moveTo(b.x + d.x, b.y + d.y0); ctx.lineTo(b.x + d.x, b.y + d.y); ctx.stroke();
-    ctx.globalAlpha = 1; ctx.fillStyle = d.col; ell(b.x + d.x, b.y + d.y, d.w * 0.95, d.w * 1.25); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = d.col; ell(b.x + d.x, b.y + d.y, d.w * 0.95, d.w * 1.25); ctx.fill(); ctx.strokeStyle = 'rgba(29,21,18,.6)'; ctx.lineWidth = d.w * 0.16; ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,.6)'; ell(b.x + d.x - d.w * 0.3, b.y + d.y - d.w * 0.3, d.w * 0.25, d.w * 0.35); ctx.fill();
   }
 }
@@ -1497,7 +1502,7 @@ function drawFingers(b, p) {                                                  //
     const fg = ctx.createLinearGradient(fx - r * 0.3, 0, fx + sx * r * 3.5, 0);
     fg.addColorStop(0, '#b4e6f8'); fg.addColorStop(1, '#5fb0d6');
     ctx.fillStyle = fg; ell(fx + sx * r * 1.6, b.y + r * 0.25, r * 1.9, r * 1.25, sx * 0.1); ctx.fill();
-    ctx.strokeStyle = '#4a98bf'; ctx.lineWidth = r * 0.1; ctx.stroke();
+    ink(r * 0.12);
     ctx.fillStyle = 'rgba(255,255,255,.5)'; ell(fx + sx * r * 1.2, b.y - r * 0.35, r * 0.9, r * 0.22, sx * 0.1); ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -1517,40 +1522,65 @@ function drawDone(b) {
     ctx.save(); ctx.translate(b.x, b.y);
     blob(r * (bad ? 0.5 : 0.36) * (0.5 + 0.5 * k), b.seed);
     ctx.fillStyle = `rgba(90,14,18,${0.9 * k})`; ctx.fill();
-    ctx.strokeStyle = `rgba(200,70,70,${0.8 * k})`; ctx.lineWidth = r * 0.07; ctx.stroke();
+    ctx.strokeStyle = `rgba(200,70,70,${0.8 * k})`; ctx.lineWidth = r * 0.12; ctx.stroke(); ctx.globalAlpha = 0.8 * k; ink(r * 0.05); ctx.globalAlpha = 1;
     ctx.restore();
   }
 }
 
+// a red stain that soaks into the skin underneath instead of sitting on top of it
+function stain(x, y, rad, a) {
+  ctx.save(); ctx.globalCompositeOperation = 'multiply';
+  const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+  g.addColorStop(0, `rgba(238,128,118,${a * 0.75})`); g.addColorStop(0.55, `rgba(238,140,140,${a * 0.32})`); g.addColorStop(1, 'rgba(238,128,118,0)');
+  ctx.fillStyle = g; ell(x, y, rad, rad); ctx.fill(); ctx.restore();
+}
+// A raised bump made out of the skin underneath: tinted, lit from the top left, shaded bottom right,
+// then inked and stippled like the characters. Drawn around (0,0).
+function bump(br, seed) {
+  ctx.save(); ctx.globalCompositeOperation = 'multiply';
+  let g = ctx.createRadialGradient(br * 0.18, br * 0.24, br * 0.3, br * 0.18, br * 0.24, br * 1.2);     // shadow it casts
+  g.addColorStop(0, 'rgba(150,90,96,.6)'); g.addColorStop(1, 'rgba(150,90,96,0)');
+  ctx.fillStyle = g; ell(br * 0.18, br * 0.24, br * 1.2, br * 1.2); ctx.fill();
+  g = ctx.createRadialGradient(-br * 0.2, -br * 0.25, 0, 0, 0, br * 1.05);
+  g.addColorStop(0, 'rgba(255,232,222,.9)'); g.addColorStop(0.55, 'rgba(244,168,156,.9)'); g.addColorStop(0.9, 'rgba(226,128,124,.8)'); g.addColorStop(1, 'rgba(226,128,124,0)');
+  blob(br * 1.05, seed); ctx.fillStyle = g; ctx.fill();
+  ctx.globalCompositeOperation = 'screen';                                                               // shine
+  g = ctx.createRadialGradient(-br * 0.32, -br * 0.36, 0, -br * 0.32, -br * 0.36, br * 0.6);
+  g.addColorStop(0, 'rgba(255,240,225,.75)'); g.addColorStop(1, 'rgba(255,240,225,0)');
+  ctx.fillStyle = g; ell(-br * 0.32, -br * 0.36, br * 0.6, br * 0.6); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.85;
+  ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.ellipse(0, 0, br * 0.98, br * 0.98, 0, 0.05, 2.0); ink(br * 0.055);             // heavy ink on the shadow side
+  ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.ellipse(0, 0, br * 0.98, br * 0.98, 0, 3.3, 4.3); ink(br * 0.03);                // light ink on the lit side
+  ctx.globalAlpha = 0.5;
+  for (let i = 0; i < 5; i++) { const a = 0.15 + i * 0.4; ctx.beginPath(); ctx.arc(0, 0, br * 0.76, a, a + 0.24); ink(br * 0.03); }   // hatching
+  ctx.fillStyle = INK; ctx.globalAlpha = 0.4;
+  for (let i = 0; i < 18; i++) { const a = -0.5 + hsh(i, seed) * 3.2, d = br * (1.1 + hsh(i + 30, seed) * 0.55); ell(Math.cos(a) * d, Math.sin(a) * d, br * 0.024, br * 0.024); ctx.fill(); }   // stipple
+  ctx.restore();
+}
 function drawWhite(b, act) {
   const p = act ? b.p : 0, r = b.r, flow = b.phase === 'flow';
   const inZ = act && p >= b.zl && p <= b.zh;
   const jx = inZ ? R(-1, 1) * r * 0.05 : 0, jy = inZ ? R(-1, 1) * r * 0.05 : 0;
   const swell = flow ? 0.28 * b.res : 0.28 * b.ripe;
-  const rr = r * (3 + p * 0.6);
-  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, rr);
-  g.addColorStop(0, `rgba(190,35,40,${0.55 + 0.2 * p})`); g.addColorStop(0.6, 'rgba(150,30,70,.16)'); g.addColorStop(1, 'rgba(190,35,40,0)');
-  ctx.fillStyle = g; ell(b.x, b.y, rr, rr); ctx.fill();
+  let g;
+  stain(b.x, b.y, r * (3 + p * 0.6), 0.75 + 0.2 * p);
   ctx.save(); ctx.translate(b.x + jx, b.y + jy); ctx.scale(1 - 0.14 * p, 1 + 0.16 * p);
   const br = r * (1.0 + swell * 0.8 + 0.08 * p);
-  ctx.fillStyle = 'rgba(110,20,25,.2)'; ell(br * 0.1, br * 0.14, br * 0.95, br * 0.95); ctx.fill();          // shadow, so it looks raised
-  g = ctx.createRadialGradient(-br * 0.25, -br * 0.3, 0, 0, 0, br);
-  g.addColorStop(0, '#f6bba8'); g.addColorStop(0.45, '#e07060'); g.addColorStop(0.8, 'rgba(188,52,58,.8)'); g.addColorStop(1, 'rgba(170,40,55,0)');
-  ctx.fillStyle = g; ell(0, 0, br, br); ctx.fill();
+  bump(br, b.seed);
   if (!flow) {                                                                // the head: pus under tight skin
     const hr = r * (0.5 + 0.25 * b.ripe + 0.12 * p);
     blob(hr, b.seed);
     g = ctx.createRadialGradient(-hr * 0.3, -hr * 0.35, 0, 0, 0, hr);
-    g.addColorStop(0, '#fffde6'); g.addColorStop(0.6, '#ece38c'); g.addColorStop(1, '#bfc25c');
+    g.addColorStop(0, '#fbf6d2'); g.addColorStop(0.6, '#dcd27e'); g.addColorStop(1, '#a8a24e');
     ctx.fillStyle = g; ctx.fill();
     ctx.fillStyle = `rgba(240,150,130,${0.3 * (1 - b.ripe)})`; ctx.fill();    // skin thins as it ripens
-    ctx.strokeStyle = 'rgba(130,110,40,.45)'; ctx.lineWidth = r * 0.05; ctx.stroke();
+    ctx.globalAlpha = 0.8; ink(r * 0.055); ctx.globalAlpha = 1;
     if (b.ripe > 0.5) { ctx.fillStyle = '#fff'; ell(0, 0, hr * 0.16, hr * 0.16); ctx.fill(); }
     ctx.fillStyle = 'rgba(255,255,255,.9)'; ell(-hr * 0.35, -hr * 0.42, hr * 0.26, hr * 0.14, -0.6); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.6)'; ell(hr * 0.3, hr * 0.38, hr * 0.1, hr * 0.06, -0.6); ctx.fill();
   } else {                                                                    // torn open
     blob(r * 0.38, b.seed); ctx.fillStyle = '#5e0f12'; ctx.fill();
-    ctx.strokeStyle = '#c23a3a'; ctx.lineWidth = r * 0.07; ctx.stroke();
+    ctx.strokeStyle = '#c23a3a'; ctx.lineWidth = r * 0.12; ctx.stroke(); ctx.globalAlpha = 0.85; ink(r * 0.05); ctx.globalAlpha = 1;
     if (b.res > 0) { ctx.fillStyle = '#f3ecae'; ell(0, 0, r * 0.24 * (0.6 + 0.5 * p), r * 0.22 * (0.6 + 0.5 * p)); ctx.fill(); }
   }
   ctx.restore();
@@ -1562,12 +1592,10 @@ function drawWhite(b, act) {
 
 function drawBlack(b, act) {
   const r = b.r, p = act ? b.p : 0;
-  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.8);
-  g.addColorStop(0, `rgba(195,50,45,${0.28 + 0.3 * p + Math.min(0.3, b.red * 0.3)})`); g.addColorStop(1, 'rgba(195,50,45,0)');
-  ctx.fillStyle = g; ell(b.x, b.y, r * 2.8, r * 2.8); ctx.fill();
+  stain(b.x, b.y, r * 2.8, 0.45 + 0.3 * p + Math.min(0.3, b.red * 0.3));
   ctx.fillStyle = 'rgba(255,235,215,.25)'; ell(b.x - r * 0.1, b.y - r * 0.12, r * 0.86, r * 0.78); ctx.fill();   // raised rim
   ctx.fillStyle = 'rgba(70,20,10,.4)'; ell(b.x, b.y, r * 0.7, r * 0.62); ctx.fill();
-  ctx.save(); ctx.translate(b.x, b.y); blob(r * 0.5, b.seed); ctx.fillStyle = '#24170c'; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(b.x, b.y); blob(r * 0.5, b.seed); ctx.fillStyle = '#24170c'; ctx.fill(); ink(r * 0.09); ctx.restore();
   if (b.wax && b.prog < 1) { ctx.fillStyle = '#b87a18'; ell(b.x, b.y, r * 1.5, r * 1.9); ctx.fill(); ink(r * 0.1); ctx.fillStyle = 'rgba(255,240,180,.55)'; ell(b.x - r * 0.4, b.y - r * 0.6, r * 0.35, r * 0.2, -0.6); ctx.fill(); }
   if (b.prog < 1) {
     if (b.prog <= 0.01) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ell(b.x - r * 0.15, b.y - r * 0.18, r * 0.16, r * 0.1, -0.6); ctx.fill(); }
@@ -1597,23 +1625,24 @@ function hairTail(x, y, ang, len, seed, unit) {
 }
 function drawHair(b, act) {
   const r = b.r, u = 1 / S(), grip = act && b.grip, tens = grip ? clamp(b.tens, 0, 1.1) : 0;
-  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.8);
-  g.addColorStop(0, 'rgba(195,40,40,.55)'); g.addColorStop(0.6, 'rgba(150,30,70,.14)'); g.addColorStop(1, 'rgba(195,40,40,0)');
-  ctx.fillStyle = g; ell(b.x, b.y, r * 2.8, r * 2.8); ctx.fill();
+  let g;
+  stain(b.x, b.y, r * 2.8, 0.75);
   let t = { x: b.x + r * 0.25, y: b.y - r * 0.9 }, ax = 0.27, ay = -0.96;
   if (grip) {
     t = { x: cam.x + (G.ptr.x - W / 2 - shx) * u, y: cam.y + (G.ptr.y - CY - shy) * u };
     const d = Math.hypot(t.x - b.x, t.y - b.y) || 1; ax = (t.x - b.x) / d; ay = (t.y - b.y) / d;
   }
   const lift = r * (0.25 + 1.5 * tens), apx = b.x + ax * lift, apy = b.y + ay * lift;     // skin tents up as you pull
-  ctx.fillStyle = 'rgba(110,20,25,.25)'; ell(b.x + r * 0.1, b.y + r * 0.14, r * 0.95, r * 0.95); ctx.fill();
+  ctx.save(); ctx.translate(b.x, b.y); bump(r, b.seed); ctx.restore();
+  ctx.save(); ctx.globalAlpha = clamp(tens * 2.5, 0, 1);
   g = ctx.createRadialGradient(apx, apy, 0, b.x, b.y, r * 1.2);
-  g.addColorStop(0, '#f9c8b4'); g.addColorStop(0.5, '#e27a6a'); g.addColorStop(0.85, 'rgba(195,60,62,.7)'); g.addColorStop(1, 'rgba(190,50,55,0)');
+  g.addColorStop(0, '#ffd2c2'); g.addColorStop(0.5, '#ec8a7c'); g.addColorStop(0.9, 'rgba(208,90,92,.85)'); g.addColorStop(1, 'rgba(208,90,92,0)');
   ctx.fillStyle = g; ctx.beginPath();
   ctx.moveTo(b.x - ay * r * 1.1, b.y + ax * r * 1.1);
   ctx.quadraticCurveTo(b.x + ax * lift * 0.4 - ay * r * 0.35, b.y + ay * lift * 0.4 + ax * r * 0.35, apx, apy);
   ctx.quadraticCurveTo(b.x + ax * lift * 0.4 + ay * r * 0.35, b.y + ay * lift * 0.4 - ax * r * 0.35, b.x + ay * r * 1.1, b.y - ax * r * 1.1);
   ctx.arc(b.x, b.y, r * 1.1, Math.atan2(-ax, ay), Math.atan2(ax, -ay)); ctx.closePath(); ctx.fill();
+  ctx.restore();
   const left = clamp(1 - b.L / b.len, 0, 1);
   ctx.strokeStyle = 'rgba(35,20,14,.6)'; ctx.lineWidth = r * 0.11; ctx.lineCap = 'round';   // the hair coiled under the skin
   ctx.beginPath();
