@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pop Clinic</title>
-<meta name="claude:search" content="Pop Clinic is a browser arcade game about clearing a cartoon patient's skin. You squeeze whiteheads, press out blackheads and slowly pull ingrown hairs with tweezers, feathering a pressure gauge to burst and drain each one. Bright clinic look with squishy effects, combos, star ratings, coins to spend on clinic upgrades and a longest-hair record. A satisfying pimple popping game.">
+<meta name="claude:search" content="Pop Clinic is a browser arcade game about clearing a cartoon patient's skin. You squeeze whiteheads, press out blackheads and slowly pull ingrown hairs with tweezers, feathering a pressure gauge to burst and drain each one. Bright clinic look with squishy effects, combos, star ratings, coins to spend on clinic upgrades and a longest-hair record. Also has pore strips to peel, rare finds for a specimen shelf, three strikes per run and five funny face styles. A satisfying pimple popping game.">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;overflow:hidden;background:#8fd0cf;touch-action:none;
@@ -34,6 +34,7 @@
   .w{background:radial-gradient(circle at 50% 45%,#fffbe0 28%,#e8776a 34%,#f3a99c 70%)}
   .b{background:radial-gradient(circle,#2e1f14 30%,#d9b59a 36%)}
   .h{background:radial-gradient(circle,#e8776a 40%,#f6c3b6 75%);position:relative}
+  .s{background:#f7f5ee;border:2px solid #d9d4c2;border-radius:6px!important}
   .h:after{content:"";position:absolute;left:12px;top:-6px;width:2px;height:14px;background:#2a1a12;
     transform:rotate(25deg);border-radius:2px}
   .go{width:100%;border:0;border-radius:18px;padding:16px;font-family:inherit;font-weight:800;font-size:20px;line-height:1;color:#fff;
@@ -63,6 +64,20 @@
   .buy:active{transform:translateY(3px);box-shadow:0 1px 0 #d98a00}
   .buy:disabled{background:#e6efe9;box-shadow:0 4px 0 #cfdad4;color:#9aaba8;cursor:default;transform:none}
   #sList{margin-bottom:16px}
+  .link{background:none;border:0;color:#5d7b78;font-family:inherit;font-weight:700;font-size:14px;
+    text-decoration:underline;padding:12px 10px 2px;cursor:pointer}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:0 0 16px}
+  .chip{border:2px solid #dfe9e3;background:#fff;border-radius:999px;padding:7px 11px;font-family:inherit;
+    font-weight:700;font-size:13px;color:#24403e;cursor:pointer}
+  .chip.on{background:#24403e;border-color:#24403e;color:#fff}
+  .lab{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:1px;color:#5d7b78}
+  .shelf{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 18px}
+  .shelf div{background:#f3f7f4;border-radius:14px;padding:8px 2px 6px;font-size:10.5px;line-height:1.15;color:#5d7b78;min-height:74px}
+  .shelf i{display:block;font-style:normal;font-size:30px;line-height:1.2}
+  .shelf .no{opacity:.45}
+  .shelf .leg{background:#fff3c9}
+  #rNote{margin:0 0 4px;font-weight:800;color:#ff5d73}
+  #rNote:empty{display:none}
 </style>
 </head>
 <body>
@@ -78,14 +93,19 @@
       <li><i class="w"></i><div><b>Whitehead</b><span>Squeeze until it bursts, then drain it. Stay in the green.</span></div></li>
       <li><i class="b"></i><div><b>Blackhead</b><span>Steady pressure. The green climbs as the plug slides out.</span></div></li>
       <li><i class="h"></i><div><b>Ingrown hair</b><span>Pull it tight, not too tight, or it snaps.</span></div></li>
+      <li><i class="s"></i><div><b>Pore strip</b><span>Drag up to peel. Slow and steady gets every plug.</span></div></li>
     </ul>
+    <p class="lab">PATIENT FACES</p>
+    <div class="chips" id="looks"></div>
     <button id="start" class="go">Open the clinic</button>
+    <button id="shelfA" class="link">Specimen shelf</button>
   </div>
 </div>
 
 <div id="result" class="ov" hidden>
   <div class="card">
     <h2 id="rTitle">Patient 1</h2>
+    <p id="rNote"></p>
     <div class="stars" id="rStars"><span>&#9733;</span><span>&#9733;</span><span>&#9733;</span></div>
     <div class="rows">
       <div><span>Perfect pops</span><b id="rPerf">0 / 0</b></div>
@@ -98,6 +118,16 @@
     </div>
     <button id="shopBtn" class="go alt">Upgrades</button>
     <button id="next" class="go">Next patient</button>
+    <button id="shelfB" class="link">Specimen shelf</button>
+  </div>
+</div>
+
+<div id="shelf" class="ov" hidden>
+  <div class="card">
+    <h2>Specimen shelf</h2>
+    <p class="coins"><b id="fCount">0</b> of 16 found</p>
+    <div class="shelf" id="fList"></div>
+    <button id="fDone" class="go">Done</button>
   </div>
 </div>
 
@@ -142,9 +172,10 @@ resize();
 
 // saved records (one browser only). Safe if storage is blocked.
 const save = (() => {
-  const d = { best: 0, hair: 0, coins: 0, up: {} };
+  const d = { best: 0, hair: 0, coins: 0, up: {}, finds: {}, look: 'mix' };
   try { Object.assign(d, JSON.parse(localStorage.getItem('popclinic') || '{}')); } catch (e) {}
   if (!d.up || typeof d.up !== 'object') d.up = {};
+  if (!d.finds || typeof d.finds !== 'object') d.finds = {};
   return { d, put() { try { localStorage.setItem('popclinic', JSON.stringify(d)); } catch (e) {} } };
 })();
 
@@ -236,7 +267,7 @@ const A = {
   eep() { this.tone('sine', 900, 1400, 0.09, 0.18); },
   wipe() { this.noise('highpass', 1200, 4500, 0.5, 0.32, 0.14); },
   // wet, bubbling noise while gunk is coming out
-  wet(v) {
+  wet(v, hi) {
     if (!this.ac) return;
     if (!this.w) {
       const s = this.ac.createBufferSource(), f = this.ac.createBiquadFilter(), g = this.ac.createGain();
@@ -246,10 +277,11 @@ const A = {
     }
     const t = this.ac.currentTime;
     this.w.g.gain.setTargetAtTime(v * 0.5, t, 0.04);
-    if (v > 0) this.w.f.frequency.setTargetAtTime(R(250, 1300), t, 0.02);
+    if (v > 0) this.w.f.frequency.setTargetAtTime(hi ? R(2500, 5200) : R(250, 1300), t, 0.02);
   },
   tick() { this.tone('sine', 1500, 1500, 0.04, 0.12); },
   star(i) { const f = 660 * (1 + i * 0.25); this.tone('triangle', f, f, 0.35, 0.25); },
+  found(big) { const n = big ? [0, 4, 7, 12, 16] : [0, 4, 7, 12]; n.forEach((x, i) => this.tone('triangle', 660 * Math.pow(2, x / 12), 660 * Math.pow(2, x / 12), 0.3, 0.2, i * 0.08)); },
   coin() { this.tone('square', 990, 990, 0.07, 0.12); this.tone('square', 1320, 1320, 0.18, 0.12, 0.07); },
   click() { this.tone('sine', 700, 500, 0.05, 0.15); },
   fail() { this.tone('sawtooth', 300, 110, 0.55, 0.2); }
@@ -265,6 +297,7 @@ const G = {
   holding: false, ptr: { x: 0, y: 0 },
   t: 0, timeScale: 1, slowT: 0, shake: 0, redFx: 0,
   nextT: -1, resultT: -1, stormed: false, wipe: null, flinchT: 4,
+  strikes: 0, treated: 0, bonus: 0, bubble: null, find: null,
   face: { squint: 0, happy: 0, ouch: 0, blink: 0, blinkT: 2 },
   hint: ''
 };
@@ -308,6 +341,14 @@ function findSpot(list, type) {
 }
 
 function makeBlemish(type, mega, lvl, list) {
+  if (type === 'strip') {                               // always sits across the nose
+    const b = { type, mega: false, x: 0, y: 24, r: 9, state: 'active', quality: '', seed: R(0, 100), p: 0, vel: 0, red: 0, heal: 0,
+      clean: true, drips: [], bead: 0, zl: 0, zh: 0.75, tickT: 0, dripT: 0, prog: 0, speed: 0, grip: false, w: 56, h: 34, plugs: [], got: 0,
+      px: 46, pts: 150, mlMax: 0.3 };
+    const n = Math.floor(R(44, 60));
+    for (let i = 0; i < n; i++) b.plugs.push({ x: R(-0.46, 0.46) * b.w, y: R(-0.42, 0.42) * b.h, s: 0, r: R(0.8, 1.6) });
+    return b;
+  }
   const spot = findSpot(list, type);
   if (!spot) return null;
   const b = { type, mega, x: spot.x, y: spot.y, state: 'active', quality: '', seed: R(0, 100),
@@ -344,7 +385,12 @@ function makeBlemish(type, mega, lvl, list) {
 
 function newPatient(n) {
   const lvl = n - 1;
-  const p = { skin: pick(SKINS), hair: pick(HAIRS), shirt: pick(SHIRTS), style: Math.floor(R(0, 4)), list: [] };
+  const look = save.d.look >= 0 && save.d.look < 5 ? save.d.look : Math.floor(R(0, 5));
+  const p = { look, skin: pick(SKINS), hair: look === 2 ? pick(['#9aa0a8', '#6b6f76', '#4a2c17']) : pick(HAIRS), shirt: pick(SHIRTS),
+    style: pick([0, 2, 3]), seed: R(0, 100), list: [] };
+  p.name = pick(LOOKS[look].names);
+  p.line = Math.random() < 0.5 ? pick(LOOKS[look].lines) : pick(LINES.hello);
+  if (n >= 2 && (n === 2 || Math.random() < 0.5)) p.list.push(makeBlemish('strip', false, lvl, p.list));   // pore strip, first seen on patient 2
   const count = Math.min(5 + lvl, 10);
   const types = ['white', 'black', 'hair', 'white'];
   while (types.length < count) types.push(pick(['white', 'white', 'black', 'hair']));
@@ -365,7 +411,7 @@ function startPatient() {
   G.patient = newPatient(G.n);
   G.state = 'face'; G.active = null; G.holding = false; G.macro = null; G.wipe = null;
   G.faceScore = 0; G.pain = 0; G.perfects = 0; G.ml = 0; G.total = G.patient.list.length;
-  G.stormed = false; G.nextT = -1; G.resultT = -1; G.combo = 0;
+  G.stormed = false; G.nextT = -1; G.resultT = -1; G.combo = 0; G.bonus = 0; G.bubble = null; G.find = null;
   cam.tx = 0; cam.ty = 0; cam.tz = 1;
   parts.length = floats.length = splats.length = flyers.length = sparks.length = 0;
   $('back').hidden = true;
@@ -374,6 +420,7 @@ function startPatient() {
 function setHint(b) {
   G.hint = b.type === 'white' ? (b.phase === 'build' ? 'HOLD to squeeze · stay in the green' : 'KEEP it in the green · drain it all')
          : b.type === 'black' ? 'Steady pressure · follow the green'
+         : b.type === 'strip' ? 'DRAG up to peel · slow and steady'
          : 'GRAB at the bump · pull it tight, not too tight';
 }
 function focus(b) {
@@ -409,12 +456,13 @@ cv.addEventListener('pointerdown', e => {
     const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
     if (d < 80) { b.grip = true; b.rest = Math.max(d, 8); A.tick(); }
     else say(s.x, s.y - 80, 'Grab it at the bump', '#fff', 18);
-  } else G.holding = true;
+  } else if (b.type === 'strip') { b.grip = true; b.y0 = G.ptr.y; b.p0 = b.prog; A.tick(); }
+  else G.holding = true;
 });
 cv.addEventListener('pointermove', e => { ptrPos(e); });
 function release() {
   const b = G.active;
-  if (b && b.state === 'active' && b.type === 'hair') b.grip = false;
+  if (b && b.state === 'active' && (b.type === 'hair' || b.type === 'strip')) b.grip = false;
   G.holding = false; A.stopAll();
 }
 cv.addEventListener('pointerup', release);
@@ -435,19 +483,21 @@ function resolve(b, q, pts, extra) {
     A.ding(G.combo); G.face.happy = 1.3; buzz(25);
     say(s.x, s.y - 130, b.mega ? 'JACKPOT!' : 'PERFECT', '#ffe14d', b.mega ? 44 : 34);
     if (G.combo > 1) say(s.x, s.y - 94, 'x' + G.combo + ' combo', '#fff', 20);
+    talk('happy', 0.45);
   } else if (q === 'ok') {
     G.combo = 0; gain = Math.round(pts * 0.4);
     say(s.x, s.y - 130, 'Messy', '#ffd0a8', 28);
   } else {
     G.combo = 0; gain = Math.round(pts * 0.1); G.pain += 18;
     A.ouch(); G.face.ouch = 1.2; G.shake = Math.max(G.shake, 10); buzz([30, 40, 30]);
-    say(s.x, s.y - 130, 'OUCH!', '#ff6b6b', 34);
+    say(s.x, s.y - 130, 'OUCH!', '#ff6b6b', 34); talk('ouch');
   }
   G.score += gain; G.faceScore += gain;
   say(s.x, s.y - 60, '+' + gain + (extra ? '  ' + extra : ''), '#fff', 22);
   const big = b.mega && q === 'perfect';
   G.wipe = { t: -(big ? 1.1 : 0.55), dur: 0.45, b, done: false, snd: false };   // gauze comes in after a beat
   G.nextT = big ? 2.1 : 1.45;
+  rollFind(b, q);
   checkStorm();
 }
 function checkStorm() {
@@ -456,6 +506,7 @@ function checkStorm() {
     if (G.active) G.active.grip = false;
     G.face.ouch = 3; if (G.nextT < 0) G.nextT = 0.9;
     say(W / 2, H / 2 - 40, 'They stormed out!', '#ff6b6b', 30);
+    G.bubble = { text: 'That is it. I am leaving!', t: 3 };
   }
 }
 function advance() {
@@ -492,7 +543,9 @@ function drip(b, col, w) {
 // the patient twitches: this kicks your pressure up
 function flinch(b) {
   G.shake = Math.max(G.shake, 9); G.face.ouch = Math.max(G.face.ouch, 0.3); A.eep(); buzz(20);
+  talk('flinch', 0.6);
   if (b.type === 'hair') { if (b.grip) b.rest -= 14; }
+  else if (b.type === 'strip') b.p0 += 0.07;
   else b.p = Math.min(1.08, b.p + R(0.06, 0.12));
 }
 // time spent pressing too hard
@@ -649,6 +702,110 @@ function updateHair(b, dt) {
   }
 }
 
+// ---------- rare finds: odd things that sometimes come out ----------
+const FINDS = [
+  { k: 'rice',    e: '🍚', n: 'Grain of rice',   w: 10, c: 10 },
+  { k: 'corn',    e: '🍿', n: 'Popcorn kernel',  w: 10, c: 10 },
+  { k: 'pencil',  e: '✏️', n: 'Pencil tip',      w: 10, c: 10 },
+  { k: 'cat',     e: '🐈', n: 'Cat hair',        w: 10, c: 10 },
+  { k: 'seed',    e: '🌱', n: 'Sesame seed',     w: 10, c: 10 },
+  { k: 'glitter', e: '✨', n: 'Craft glitter',   w: 10, c: 10 },
+  { k: 'fish',    e: '🐟', n: 'Fish bone',       w: 4,  c: 30 },
+  { k: 'brick',   e: '🧱', n: 'Toy brick',       w: 4,  c: 30 },
+  { k: 'bee',     e: '🐝', n: 'Bee stinger',     w: 4,  c: 30 },
+  { k: 'pick',    e: '🎸', n: 'Guitar pick',     w: 4,  c: 30 },
+  { k: 'key',     e: '🔑', n: 'Tiny key',        w: 4,  c: 30 },
+  { k: 'lens',    e: '👁️', n: 'Contact lens',    w: 4,  c: 30 },
+  { k: 'tooth',   e: '🦷', n: 'Gold tooth',      w: 1,  c: 100 },
+  { k: 'diamond', e: '💎', n: 'Diamond',         w: 1,  c: 100 },
+  { k: 'spider',  e: '🕷️', n: 'Baby spider',     w: 1,  c: 100 },
+  { k: 'ring',    e: '💍', n: 'Wedding ring',    w: 1,  c: 100 }
+];
+const foundCount = () => FINDS.filter(f => save.d.finds[f.k]).length;
+function rollFind(b, q) {
+  if (q === 'bad' || Math.random() > (b.mega ? 1 : 0.14)) return;
+  let tot = 0; for (const f of FINDS) tot += b.mega ? Math.min(f.w, 4) : f.w;   // jackpots lean rare
+  let r = Math.random() * tot, hit = FINDS[0];
+  for (const f of FINDS) { r -= b.mega ? Math.min(f.w, 4) : f.w; if (r <= 0) { hit = f; break; } }
+  const s = w2s(b.x, b.y), isNew = !save.d.finds[hit.k];
+  save.d.finds[hit.k] = (save.d.finds[hit.k] | 0) + 1; save.put();
+  G.bonus += hit.c; G.find = { f: hit, isNew, t: 0, x: s.x, y: s.y };
+  G.nextT += 1.0; if (G.wipe) G.wipe.t -= 0.5;
+  A.found(hit.w === 1);
+}
+
+// ---------- pore strip: peel it slowly and every plug comes with it ----------
+function updateStrip(b, dt) {
+  b.zl = 0; b.zh = 0.75;
+  let v = 0;
+  if (b.grip && dt > 0) {
+    const np = clamp(b.p0 + (b.y0 - G.ptr.y) / (b.h * S()), b.prog, 1);
+    v = (np - b.prog) / dt; b.prog = np;
+    const fy = b.h / 2 - b.prog * b.h, fast = b.speed > 0.75, s = w2s(b.x, b.y);
+    for (const q of b.plugs) if (q.s === 0 && q.y > fy) {
+      q.s = fast && Math.random() < 0.8 ? 2 : 1;                   // ripped too fast: the plug stays in
+      if (q.s === 1) {
+        b.got++; G.ml += 0.005; buzz(4);
+        A.tone('sine', 500 + 1100 * b.prog + R(-40, 40), 300, 0.035, 0.13);
+        if (Math.random() < 0.3) jet(s.x + q.x * S(), s.y + q.y * S(), -Math.PI / 2, 0.8, 1, 200, PUS, 4);
+      }
+    }
+  }
+  b.speed = lerp(b.speed, v / 0.62 * 0.7, ease(10, dt));
+  A.wet(b.grip ? clamp(b.speed, 0, 1) * 0.6 : 0, true);
+  if (b.speed > 0.75) { b.red += dt; G.pain += 18 * dt * (1 - 0.2 * up('numb')); G.redFx = 1; G.face.squint = 1; checkStorm(); }
+  else if (b.grip) G.face.squint = Math.max(G.face.squint, 0.35);
+  if (b.prog >= 1 && b.state === 'active') {
+    const s = w2s(b.x, b.y), n = b.plugs.length;
+    b.grip = false; A.pluck(); A.squirt(); A.wet(0);
+    flyers.push({ kind: 'strip', x: s.x, y: s.y - b.h * S() * 0.5, vx: R(-80, 80), vy: -520, rot: 0, vr: R(-3, 3), t: 0,
+      w: b.w * S(), h: b.h * S(), dots: b.plugs.filter(q => q.s === 1).map(q => [q.x * S(), q.y * S(), q.r * S()]) });
+    G.shake = Math.max(G.shake, 8); cam.z *= 1.05;
+    const q = b.got / n >= 0.9 ? 'perfect' : b.got / n >= 0.6 ? 'ok' : 'bad';
+    if (q === 'perfect') G.slowT = 0.3;
+    resolve(b, q, b.pts + b.got * 3, b.got + '/' + n + ' plugs');
+  }
+}
+function drawStrip(b, act) {
+  const w = b.w, h = b.h, x0 = b.x - w / 2, y0 = b.y - h / 2, fy = b.y + h / 2 - b.prog * h, done = b.state === 'done';
+  const fade = done ? clamp(1 - b.heal / 7, 0, 1) : 1;
+  for (const q of b.plugs) {                                       // what is left on the nose
+    const px = b.x + q.x, py = b.y + q.y;
+    if (py < fy && !done) continue;
+    if (q.s === 1) {
+      ctx.fillStyle = `rgba(200,60,50,${0.3 * fade})`; ell(px, py, q.r * 1.1, q.r); ctx.fill();
+      ctx.fillStyle = `rgba(70,15,12,${0.7 * fade})`; ell(px, py, q.r * 0.55, q.r * 0.48); ctx.fill();
+    } else {
+      ctx.fillStyle = '#2b1d12'; ell(px, py, q.r * 0.7, q.r * 0.62); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.4)'; ell(px - q.r * 0.2, py - q.r * 0.2, q.r * 0.2, q.r * 0.14); ctx.fill();
+    }
+  }
+  if (done) return;
+  if (fy - y0 > 0.4) {                                             // the part still stuck down
+    ctx.fillStyle = 'rgba(60,20,10,.22)'; ctx.beginPath(); ctx.roundRect(x0 + 0.8, y0 + 1.2, w, fy - y0, 3); ctx.fill();
+    ctx.fillStyle = '#f7f5ee'; ctx.beginPath(); ctx.roundRect(x0, y0, w, fy - y0, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(120,130,120,.16)';
+    for (let yy = y0 + 2; yy < fy - 1; yy += 2.4) for (let xx = x0 + 2; xx < x0 + w - 1; xx += 2.4) { ell(xx, yy, 0.32, 0.32); ctx.fill(); }
+  }
+  const fl = b.prog * h * 0.92;
+  if (fl > 0.3) {                                                  // the peeled flap, folded back, sticky side up
+    ctx.fillStyle = 'rgba(60,20,10,.28)'; ctx.beginPath(); ctx.roundRect(x0 + 1, fy - fl + 1.6, w, fl, 3); ctx.fill();
+    ctx.fillStyle = '#e2ddca'; ctx.beginPath(); ctx.roundRect(x0 - 0.6, fy - fl, w + 1.2, fl, 3); ctx.fill();
+    for (const q of b.plugs) if (q.s === 1) {
+      const px = b.x + q.x, py = fy - (b.y + q.y - fy) * 0.92;
+      ctx.fillStyle = 'rgba(90,70,20,.35)'; ell(px + 0.3, py + 0.4, q.r * 0.7, q.r); ctx.fill();
+      ctx.fillStyle = '#ead67e'; ell(px, py, q.r * 0.55, q.r * 0.95); ctx.fill();
+      ctx.fillStyle = '#35230f'; ell(px, py - q.r * 0.6, q.r * 0.42, q.r * 0.36); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(x0, fy); ctx.lineTo(x0 + w, fy); ctx.stroke();
+  }
+  if (act && b.prog === 0 && !b.grip) {                            // "drag up" arrow
+    const k = (G.t * 1.2) % 1, ay = b.y + h / 2 + 9 - k * 7;
+    ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(b.x - 4, ay + 4); ctx.lineTo(b.x, ay); ctx.lineTo(b.x + 4, ay + 4); ctx.moveTo(b.x, ay); ctx.lineTo(b.x, ay + 9); ctx.stroke();
+  }
+}
+
 // ---------- update ----------
 function update(rdt) {
   G.t += rdt;
@@ -681,6 +838,7 @@ function update(rdt) {
   if (live) {
     if (b.type === 'white') updateWhite(b, dt);
     else if (b.type === 'black') updateBlack(b, dt);
+    else if (b.type === 'strip') updateStrip(b, dt);
     else updateHair(b, dt);
     if (G.n >= 3 && (G.holding || b.grip) && b.state === 'active') {      // twitchy patients from patient 3
       G.flinchT -= dt * (1 + G.pain / 60);
@@ -693,6 +851,8 @@ function update(rdt) {
     if (w.t > w.dur * 0.5 && !w.done) { w.done = true; w.b.clean = true; w.b.drips.length = 0; w.b.bead = 0; }
     if (w.t > w.dur) G.wipe = null;
   }
+  if (G.bubble) { G.bubble.t -= rdt; if (G.bubble.t <= 0) G.bubble = null; }
+  if (G.find) { G.find.t += rdt; if (G.find.t > 2) G.find = null; }
   if (G.nextT >= 0) { G.nextT -= rdt; if (G.nextT < 0) { G.nextT = -1; advance(); } }
   if (G.resultT >= 0) { G.resultT -= rdt; if (G.resultT < 0) { G.resultT = -1; showResult(); } }
 
@@ -758,7 +918,7 @@ function makeMacro(b) {
     const a = R(0, TAU), d = rp * R(1.1, 3.6);
     x.fillStyle = `rgba(180,25,35,${R(0.1, 0.28)})`; x.beginPath(); x.arc(m + Math.cos(a) * d, m + Math.sin(a) * d, R(1, 3.2), 0, TAU); x.fill();
   }
-  if (b.type === 'black') for (let i = 0; i < 26; i++) {                      // a crop of smaller blackheads nearby
+  if (b.type === 'black' || b.type === 'strip') for (let i = 0; i < 26; i++) {                      // a crop of smaller blackheads nearby
     const a = R(0, TAU), d = rp * R(1.7, 6.5), bx = m + Math.cos(a) * d, by = m + Math.sin(a) * d, br = R(1.6, 4.2);
     x.fillStyle = 'rgba(120,70,40,.35)'; x.beginPath(); x.arc(bx, by, br * 1.5, 0, TAU); x.fill();
     x.fillStyle = '#2b1d12'; x.beginPath(); x.arc(bx, by, br, 0, TAU); x.fill();
@@ -793,73 +953,226 @@ function drawBackdrop() {
   for (let y = 20; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 }
 
-function hairBack(p) {
-  ctx.fillStyle = p.hair;
-  if (p.style === 1) {                                            // long hair behind the head
-    ctx.beginPath(); ctx.moveTo(-262, -150);
-    ctx.bezierCurveTo(-330, 60, -300, 300, -250, 380); ctx.lineTo(250, 380);
-    ctx.bezierCurveTo(300, 300, 330, 60, 262, -150); ctx.closePath(); ctx.fill();
-  } else if (p.style === 3) { ell(0, -170, 330, 270); ctx.fill(); } // big curly hair
+// ---------- faces: five looks ----------
+const LOOKS = [
+  { name: 'Goofball',     names: ['Kevin', 'Bazza', 'Doug', 'Trev', 'Macca'],                    lines: ['I named this one Steve.', 'I saw a video. You just squeeze, right?'] },
+  { name: 'Spud',         names: ['Spud', 'Tater', 'Mash', 'Chip'],                               lines: ['I am not a potato.', '...'] },
+  { name: 'Grumpy uncle', names: ['Uncle Gary', 'Uncle Keith', 'Uncle Barry', 'Uncle Nev'],       lines: ['Back in my day we used pliers.', 'Just get on with it.'] },
+  { name: 'Nervous kid',  names: ['Tyler', 'Jayden', 'Brayden', 'Kayleigh'],                      lines: ['My photos are tomorrow.', 'Please do not post this.'] },
+  { name: 'Diva',         names: ['Chantelle', 'Tiffany', 'Cristal', 'Bianca'],                   lines: ['Do NOT touch the lashes.', 'I am filming this for my followers.'] }
+];
+const LINES = {
+  hello: ['It is just a freckle.', 'I have a date in an hour.', 'Mum said do not pick it.', 'Be gentle. I bruise like a peach.', 'It has its own heartbeat.', 'Is it meant to throb?'],
+  ouch: ['OW! One star!', 'I am telling my mum!', 'Are you even qualified?!', 'That is coming off the tip!', 'Mother of pearl!'],
+  happy: ['Ooooh yes.', 'Do it again.', 'Better than a massage.', 'I felt that in my toes.', 'Chef\'s kiss.'],
+  flinch: ['Eep!', 'Sorry. Ticklish.', 'Cold hands!']
+};
+function talk(kind, chance) { if (Math.random() < (chance || 1)) G.bubble = { text: pick(LINES[kind]), t: 2 }; }
+
+function headPath(k) {
+  ctx.beginPath();
+  if (k === 1) {            // lumpy pear
+    ctx.moveTo(0, -300); ctx.bezierCurveTo(170, -310, 215, -150, 235, 30); ctx.bezierCurveTo(265, 200, 150, 300, 0, 300);
+    ctx.bezierCurveTo(-150, 300, -265, 200, -235, 30); ctx.bezierCurveTo(-215, -150, -170, -310, 0, -300);
+  } else if (k === 2) {     // wide, with jowls
+    ctx.moveTo(0, -305); ctx.bezierCurveTo(190, -310, 240, -200, 238, -60); ctx.bezierCurveTo(236, 60, 292, 150, 252, 232);
+    ctx.bezierCurveTo(215, 302, 90, 300, 0, 298); ctx.bezierCurveTo(-90, 300, -215, 302, -252, 232);
+    ctx.bezierCurveTo(-292, 150, -236, 60, -238, -60); ctx.bezierCurveTo(-240, -200, -190, -310, 0, -305);
+  } else if (k === 3) {     // long, pointy chin
+    ctx.moveTo(0, -330); ctx.bezierCurveTo(175, -335, 228, -200, 228, -40); ctx.bezierCurveTo(228, 120, 140, 290, 0, 312);
+    ctx.bezierCurveTo(-140, 290, -228, 120, -228, -40); ctx.bezierCurveTo(-228, -200, -175, -335, 0, -330);
+  } else ctx.ellipse(0, -10, 245, 305, 0, 0, TAU);
+  ctx.closePath();
 }
-function hairFront(p) {
-  if (p.style === 2) {                                            // nearly bald
-    ctx.strokeStyle = p.hair; ctx.lineWidth = 4; ctx.lineCap = 'round';
-    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 26, -312); ctx.quadraticCurveTo(i * 40, -350, i * 58 + 10, -336); ctx.stroke(); }
-    return;
-  }
-  ctx.fillStyle = p.hair; ctx.beginPath();
+function capPath() {
+  ctx.beginPath();
   ctx.moveTo(-238, -95); ctx.quadraticCurveTo(-200, -235, 0, -232); ctx.quadraticCurveTo(200, -235, 238, -95);
   ctx.bezierCurveTo(300, -330, 120, -400, 0, -395); ctx.bezierCurveTo(-120, -400, -300, -330, -238, -95);
-  ctx.closePath(); ctx.fill();
+  ctx.closePath();
+}
+function hairBack(p) {
+  ctx.fillStyle = p.hair;
+  if (p.look === 4) {                                             // huge hair, long at the sides
+    ell(0, -200, 350, 300); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-290, -150); ctx.bezierCurveTo(-370, 60, -330, 300, -270, 400); ctx.lineTo(270, 400);
+    ctx.bezierCurveTo(330, 300, 370, 60, 290, -150); ctx.closePath(); ctx.fill();
+  } else if (p.look === 0 && p.style === 3) { ell(0, -170, 330, 270); ctx.fill(); }
+}
+function hairFront(p) {
+  ctx.fillStyle = p.hair; ctx.strokeStyle = p.hair; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (p.look === 1) {                                             // one proud sprout
+    ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(0, -296); ctx.bezierCurveTo(-30, -370, 50, -390, 40, -340); ctx.bezierCurveTo(34, -316, 8, -326, 16, -346); ctx.stroke();
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-14, -294); ctx.quadraticCurveTo(-40, -330, -60, -318); ctx.stroke();
+  } else if (p.look === 2) {                                      // bald, side tufts, comb-over
+    for (const sx of [-1, 1]) { ell(sx * 238, -150, 34, 70, sx * 0.15); ctx.fill(); }
+    ctx.lineWidth = 5;
+    for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(-190, -215 - i * 16); ctx.quadraticCurveTo(0, -330 - i * 6, 175, -228 - i * 14); ctx.stroke(); }
+  } else if (p.look === 3) {                                      // spikes
+    capPath(); ctx.fill(); ctx.beginPath();
+    for (let i = -4; i <= 4; i++) { const x = i * 56; ctx.moveTo(x - 34, -340); ctx.lineTo(x + Math.sin(i * 1.7 + p.seed) * 14, -440 - 20 * Math.cos(i * 2.3 + p.seed)); ctx.lineTo(x + 34, -340); }
+    ctx.fill();
+  } else if (p.look === 4) { capPath(); ctx.fill(); }
+  else if (p.style === 2) {                                       // goofball: nearly bald
+    ctx.lineWidth = 4;
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 26, -312); ctx.quadraticCurveTo(i * 40, -350, i * 58 + 10, -336); ctx.stroke(); }
+  } else { capPath(); ctx.fill(); }
+}
+
+// one eye. It squints shut on one side and bulges on the other when it hurts.
+function eyeDraw(ex, ey, rx, ry, pr, side, o) {
+  const f = G.face; o = o || {};
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (f.ouch > 0) {                                               // > <  with tears
+    ctx.strokeStyle = '#3a2520'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(ex + side * rx * 0.75, ey - ry * 0.7); ctx.lineTo(ex - side * rx * 0.5, ey); ctx.lineTo(ex + side * rx * 0.75, ey + ry * 0.7); ctx.stroke();
+    const k = (G.t * 2 + (side > 0 ? 0.5 : 0)) % 1;
+    ctx.fillStyle = '#8fd8ff'; ell(ex + side * rx * 0.95, ey + ry * 0.6 + k * 80, 7, 11); ctx.fill();
+    return;
+  }
+  if (f.happy > 0) { ctx.strokeStyle = '#3a2520'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(ex, ey + ry * 0.4, rx * 0.8, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke(); return; }
+  const sq = f.squint;
+  let open = side < 0 ? 1 - 0.85 * sq : 1 + 0.28 * sq;
+  if (f.blink > 0) open = 0.08;
+  if (o.shadow) { ctx.fillStyle = o.shadow; ell(ex, ey - ry * 0.3, rx * 1.15, ry * 1.15); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ell(ex, ey, rx, ry * open); ctx.fill();
+  ctx.strokeStyle = 'rgba(58,37,32,.85)'; ctx.lineWidth = 3; ctx.stroke();
+  const jit = sq > 0.15 ? R(-1, 1) * sq * 2.5 : 0;
+  ctx.fillStyle = '#3a2520'; ell(ex + (o.lx || 0) * rx + jit, ey + (o.ly || 0) * ry, pr, Math.min(pr, ry * open * 0.9)); ctx.fill();
+  if (open > 0.5) { ctx.fillStyle = '#fff'; ell(ex + (o.lx || 0) * rx + pr * 0.35, ey + (o.ly || 0) * ry - pr * 0.35, pr * 0.3, pr * 0.3); ctx.fill(); }
+  if (o.lid && open > 0.2) {                                      // heavy eyelid
+    ctx.save(); ell(ex, ey, rx, ry * open); ctx.clip();
+    ctx.fillStyle = o.lidCol; ctx.fillRect(ex - rx - 2, ey - ry * open - 2, rx * 2 + 4, ry * open * o.lid + 2); ctx.restore();
+    ctx.strokeStyle = 'rgba(58,37,32,.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ex - rx * 0.95, ey - ry * open * (1 - o.lid)); ctx.lineTo(ex + rx * 0.95, ey - ry * open * (1 - o.lid)); ctx.stroke();
+  }
+  if (o.lash) {
+    ctx.strokeStyle = '#1a1010'; ctx.lineWidth = 5;
+    for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + side * (0.35 + i * 0.38); ctx.beginPath(); ctx.moveTo(ex + Math.cos(a) * rx, ey + Math.sin(a) * ry * open); ctx.lineTo(ex + Math.cos(a) * (rx + 20), ey + Math.sin(a) * (ry * open + 20)); ctx.stroke(); }
+  }
+}
+
+function mouthDraw(p, o) {
+  const f = G.face, w = o.w, y = 150;
+  const worry = clamp(Math.max(f.squint, G.pain / 100), 0, 1);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (f.ouch > 0) {                                               // scream
+    ctx.fillStyle = '#4a1114'; ell(0, y + 10, w * 0.62, 36); ctx.fill();
+    if (o.lips) { ctx.strokeStyle = o.lips; ctx.lineWidth = 13; ctx.stroke(); }
+    ctx.fillStyle = '#e8707a'; ell(0, y + 30, w * 0.34, 13); ctx.fill();
+    if (o.teeth) { ctx.fillStyle = '#fff'; ctx.fillRect(-w * 0.32, y - 22, w * 0.64, 10); }
+  } else if (f.happy > 0) {                                       // bliss, tongue out
+    ctx.fillStyle = '#4a1114'; ctx.beginPath(); ctx.moveTo(-w, y - 6); ctx.quadraticCurveTo(0, y + 74, w, y - 6); ctx.closePath(); ctx.fill();
+    if (o.lips) { ctx.strokeStyle = o.lips; ctx.lineWidth = 13; ctx.stroke(); }
+    if (o.teeth) { ctx.fillStyle = '#fff'; ctx.fillRect(-w * 0.6, y - 6, w * 1.2, 10); }
+    ctx.fillStyle = '#e8707a'; ell(w * 0.18, y + 36, w * 0.3, 24, 0.2); ctx.fill();
+    ctx.strokeStyle = '#c4505c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(w * 0.16, y + 22); ctx.lineTo(w * 0.2, y + 46); ctx.stroke();
+  } else if (o.teeth === 'braces') {                              // a nervous grin full of metal
+    const sh = worry > 0.4 ? R(-2, 2) : 0;
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#7a2e2e'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.roundRect(-w * 0.8 + sh, y - 8, w * 1.6, 28, 12); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#9aa3aa'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-w * 0.74 + sh, y + 6); ctx.lineTo(w * 0.74 + sh, y + 6); ctx.stroke();
+    ctx.fillStyle = '#7d8890';
+    for (let i = -3; i <= 3; i++) { ctx.fillRect(i * w * 0.22 - 4 + sh, y + 1, 8, 10); }
+  } else if (o.lips) {                                            // big lips
+    const pout = 1 + 0.25 * worry;
+    ctx.fillStyle = o.lips;
+    ell(-w * 0.3, y - 5, w * 0.42, 13 * pout); ctx.fill(); ell(w * 0.3, y - 5, w * 0.42, 13 * pout); ctx.fill();
+    ell(0, y + 10, w * 0.72 * (1 - 0.25 * worry), 17 * pout); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,10,20,.7)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-w * 0.62, y + 2); ctx.quadraticCurveTo(0, y + 8 - 10 * worry, w * 0.62, y + 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.45)'; ell(-w * 0.1, y + 14, w * 0.22, 4, -0.1); ctx.fill();
+  } else {
+    const m = lerp(o.base, -0.7, worry);
+    ctx.strokeStyle = '#7a2e2e'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(-w, y);
+    if (worry > 0.55) for (let i = 1; i <= 6; i++) ctx.lineTo(-w + i * w / 3, y + (i % 2 ? -9 : 9) * worry);   // gritted, wobbly
+    else ctx.quadraticCurveTo(0, y + 46 * m, w, y);
+    ctx.stroke();
+    if (o.teeth === 'buck') {                                     // two big front teeth
+      const ty = y + 23 * Math.max(m, 0) - 3;
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#7a2e2e'; ctx.lineWidth = 3;
+      for (const sx of [-1, 1]) { ctx.beginPath(); ctx.roundRect(sx < 0 ? -19 : 1, ty, 18, 26, 5); ctx.fill(); ctx.stroke(); }
+    }
+  }
+  if (o.stache) {                                                 // moustache sits over the top lip
+    ctx.fillStyle = p.hair; ctx.beginPath(); ctx.moveTo(0, 114);
+    ctx.bezierCurveTo(40, 96, 96, 118, 104, 152); ctx.bezierCurveTo(70, 140, 30, 144, 0, 136);
+    ctx.bezierCurveTo(-30, 144, -70, 140, -104, 152); ctx.bezierCurveTo(-96, 118, -40, 96, 0, 114); ctx.fill();
+  }
 }
 
 function drawFace(p) {
-  const s = p.skin, f = G.face;
+  const s = p.skin, f = G.face, k = p.look, t = G.t;
+  const worry = Math.max(f.squint, f.ouch > 0 ? 1 : 0);
   hairBack(p);
   ctx.fillStyle = p.shirt; ell(0, 540, 370, 180); ctx.fill();                 // shoulders
   ctx.fillStyle = s.c; ctx.beginPath(); ctx.roundRect(-80, 220, 160, 210, 50); ctx.fill(); // neck
+  const earX = k === 3 ? 230 : k === 1 ? 236 : 248, earR = k === 0 ? 1.35 : 1;
   for (const sx of [-1, 1]) {                                                 // ears
-    ctx.fillStyle = s.b; ell(sx * 248, -15, 36, 56); ctx.fill();
-    ctx.fillStyle = s.c; ell(sx * 252, -15, 16, 30); ctx.fill();
+    ctx.fillStyle = s.b; ell(sx * earX, -15, 36 * earR, 56 * earR); ctx.fill();
+    ctx.fillStyle = s.c; ell(sx * (earX + 4), -15, 16 * earR, 30 * earR); ctx.fill();
+    if (k === 4) { ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(sx * (earX + 6), 72 + Math.sin(t * 3 + sx) * 3, 30, 0, TAU); ctx.stroke(); }   // hoops
   }
-  const g = ctx.createRadialGradient(-60, -120, 40, 0, -10, 330);
+  const g = ctx.createRadialGradient(-60, -120, 40, 0, -10, 340);
   g.addColorStop(0, s.a); g.addColorStop(0.75, s.b); g.addColorStop(1, s.c);
-  ctx.fillStyle = g; ell(0, -10, 245, 305); ctx.fill();                       // head
+  ctx.fillStyle = g; headPath(k); ctx.fill();
   for (const sx of [-1, 1]) {                                                 // blush
     const bg = ctx.createRadialGradient(sx * 150, 85, 0, sx * 150, 85, 75);
     bg.addColorStop(0, 'rgba(240,90,90,.24)'); bg.addColorStop(1, 'rgba(240,90,90,0)');
     ctx.fillStyle = bg; ell(sx * 150, 85, 75, 75); ctx.fill();
   }
+  if (k === 2) {                                                              // double chin and jowl lines
+    ctx.strokeStyle = s.c; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-120, 262); ctx.quadraticCurveTo(0, 292, 120, 262); ctx.stroke();
+  }
   hairFront(p);
-
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const worry = Math.max(f.squint, f.ouch > 0 ? 1 : 0);
-  for (const sx of [-1, 1]) {                                                 // eyes and brows
-    const ex = sx * 95, ey = -58;
-    ctx.strokeStyle = p.hair; ctx.lineWidth = 11;
-    ctx.beginPath(); ctx.moveTo(ex + sx * 38, -112 + worry * 8); ctx.lineTo(ex - sx * 34, -114 - worry * 16); ctx.stroke();
-    ctx.strokeStyle = '#3a2520'; ctx.lineWidth = 8;
-    if (f.ouch > 0) {
-      ctx.beginPath(); ctx.moveTo(ex + sx * 26, ey - 20); ctx.lineTo(ex - sx * 18, ey); ctx.lineTo(ex + sx * 26, ey + 20); ctx.stroke();
-    } else if (f.happy > 0) {
-      ctx.beginPath(); ctx.arc(ex, ey + 10, 28, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
-    } else {
-      const open = f.blink > 0 ? 0.08 : 1 - 0.72 * f.squint;
-      ctx.fillStyle = '#fff'; ell(ex, ey, 34, 26 * open); ctx.fill();
-      ctx.fillStyle = '#3a2520'; ell(ex, ey + 2, 13, Math.min(13, 26 * open)); ctx.fill();
-      if (open > 0.5) { ctx.fillStyle = '#fff'; ell(ex + 5, ey - 4, 4, 4); ctx.fill(); }
+
+  // brows
+  ctx.strokeStyle = p.hair;
+  if (k === 0) { ctx.lineWidth = 15; ctx.beginPath(); ctx.moveTo(-142, -116 + worry * 8); ctx.quadraticCurveTo(0, -98 - worry * 34, 142, -116 + worry * 8); ctx.stroke(); }   // unibrow
+  else for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    if (k === 1) { ctx.lineWidth = 7; ctx.moveTo(sx * 84, -92 + worry * 6); ctx.lineTo(sx * 46, -94 - worry * 12); }
+    else if (k === 2) { ctx.lineWidth = 17; ctx.moveTo(sx * 142, -124 + worry * 14); ctx.lineTo(sx * 50, -94 - worry * 36); }          // angry until it hurts
+    else if (k === 3) { ctx.lineWidth = 7; ctx.moveTo(sx * 138, -124); ctx.lineTo(sx * 60, -140 - worry * 12 + Math.sin(t * 9) * 2); }  // always worried
+    else { ctx.lineWidth = 6; ctx.moveTo(sx * 138, -110); ctx.quadraticCurveTo(sx * 95, -152 - worry * 10, sx * 52, -120 - worry * 10); }
+    ctx.stroke();
+  }
+
+  // eyes
+  for (const sx of [-1, 1]) {
+    if (k === 0) eyeDraw(sx * 95, -58, 46, 42, 11, sx, { lx: -sx * 0.3 + 0.14 * Math.sin(t * 1.7 + sx), ly: 0.12 * Math.cos(t * 1.3 + sx * 2) });   // googly, cross-eyed
+    else if (k === 1) eyeDraw(sx * 62, -56, 19, 22, 8, sx, {});
+    else if (k === 2) {
+      eyeDraw(sx * 95, -58, 34, 24, 11, sx, { lid: 0.42, lidCol: s.b });
+      ctx.strokeStyle = s.c; ctx.lineWidth = 5;                               // eye bags
+      for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(sx * 95, -52, 36 + i * 10, Math.PI * 0.2, Math.PI * 0.8); ctx.stroke(); }
+    } else if (k === 3) eyeDraw(sx * 95, -58, 40, 38, 16, sx, { lx: 0.22 * Math.sin(t * 2.3), ly: 0.1 * Math.sin(t * 3.1) });
+    else eyeDraw(sx * 95, -58, 36, 26, 12, sx, { lash: true, shadow: 'rgba(155,107,239,.45)' });
+  }
+  if (k === 3) {                                                              // giant glasses
+    ctx.strokeStyle = '#20232b'; ctx.lineWidth = 9;
+    for (const sx of [-1, 1]) {
+      ctx.fillStyle = 'rgba(200,230,255,.22)'; ell(sx * 95, -58, 62, 58); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx * 157, -62); ctx.lineTo(sx * 226, -40); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(-33, -62); ctx.quadraticCurveTo(0, -74, 33, -62); ctx.stroke();
+    if (G.pain > 15 || f.squint > 0.2) {                                      // sweat
+      ctx.fillStyle = '#8fd8ff';
+      for (const sx of [-1, 1]) { const q = (t * 0.9 + (sx > 0 ? 0.4 : 0)) % 1; ell(sx * 178, -170 + q * 90, 7, 11); ctx.fill(); }
     }
   }
-  ctx.strokeStyle = s.c; ctx.lineWidth = 7;                                   // nose
-  ctx.beginPath(); ctx.arc(0, 34, 26, Math.PI * 0.12, Math.PI * 0.88); ctx.stroke();
-  if (f.ouch > 0) {                                                           // mouth
-    ctx.fillStyle = '#5a1a1a'; ell(0, 160, 34, 28); ctx.fill();
-    ctx.fillStyle = '#e8707a'; ell(0, 174, 20, 11); ctx.fill();
-  } else {
-    const m = f.happy > 0 ? 1 : lerp(0.45, -0.7, clamp(Math.max(f.squint, G.pain / 100), 0, 1));
-    ctx.strokeStyle = '#7a2e2e'; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.moveTo(-58, 150); ctx.quadraticCurveTo(0, 150 + 46 * m, 58, 150); ctx.stroke();
-  }
+
+  // nose
+  if (k === 0) { ctx.fillStyle = s.c; ell(0, 36, 33, 28); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.28)'; ell(-10, 26, 10, 6, -0.4); ctx.fill(); }
+  else if (k === 1) { ctx.fillStyle = 'rgba(60,25,15,.55)'; ell(-10, 40, 5, 7); ctx.fill(); ell(10, 40, 5, 7); ctx.fill(); }
+  else if (k === 2) {
+    ctx.fillStyle = s.c; ell(0, 44, 42, 34); ctx.fill(); ctx.fillStyle = 'rgba(210,70,70,.28)'; ell(0, 44, 42, 34); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ell(-12, 30, 12, 7, -0.4); ctx.fill();
+  } else { ctx.strokeStyle = s.c; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(0, 34, k === 4 ? 16 : 26, Math.PI * 0.12, Math.PI * 0.88); ctx.stroke(); }
+
+  // mouth
+  mouthDraw(p, k === 0 ? { w: 70, teeth: 'buck', base: 0.75 } : k === 1 ? { w: 60, lips: '#c46a5c' } : k === 2 ? { w: 44, base: -0.35, stache: true }
+    : k === 3 ? { w: 56, teeth: 'braces' } : { w: 66, lips: '#d81e4a' });
+  if (k === 4) { ctx.fillStyle = '#2a1712'; ell(76, 118, 5, 5); ctx.fill(); }  // beauty spot
 }
 
 // A rope of gunk that comes out of the pore at (0,0) and coils up beside it.
@@ -1069,8 +1382,9 @@ function drawHair(b, act) {
 function drawBlemishes() {
   for (const b of G.patient.list) {
     const act = b === G.active && G.state === 'zoom';
-    if (b.state === 'done' && b.clean) { drawDone(b); continue; }
-    if (b.type === 'white') drawWhite(b, act);
+    if (b.type === 'strip') drawStrip(b, act);
+    else if (b.state === 'done' && b.clean) { drawDone(b); continue; }
+    else if (b.type === 'white') drawWhite(b, act);
     else if (b.type === 'black') drawBlack(b, act);
     else if (b.state === 'done') { drawDone(b); drawDrips(b); drawBead(b); }
     else drawHair(b, act);
@@ -1084,7 +1398,9 @@ function drawBlemishes() {
 
 function drawGauge(b) {
   const s = w2s(b.x, b.y), Rg = b.mega ? 126 : 102, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
-  const hair = b.type === 'hair', v = hair ? clamp(b.tens, 0, 1.05) : b.p, max = hair ? 1.05 : 1.1;
+  const strip = b.type === 'strip', hair = b.type === 'hair' || strip;
+  if (strip) s.y = Math.min(s.y + b.h * S() / 2 + 124, H - 170);            // gauge sits under the strip
+  const v = strip ? clamp(b.speed, 0, 1.05) : hair ? clamp(b.tens, 0, 1.05) : b.p, max = hair ? 1.05 : 1.1;
   const lo = b.zl, hi = b.zh;
   const ang = x => a0 + sweep * clamp(x / max, 0, 1);
   const inZone = v >= lo && v <= hi && (!hair || b.grip), over = v > hi;
@@ -1099,12 +1415,13 @@ function drawGauge(b) {
   ctx.fillStyle = over ? '#ff3b3b' : '#fff'; ctx.strokeStyle = '#1c2b2a'; ctx.lineWidth = 4;
   ell(mx, my, 12, 12); ctx.fill(); ctx.stroke();
   // how much is left: a thin ring inside the gauge
-  const done = b.type === 'white' ? (b.phase === 'build' ? b.ripe * 0.12 : 0.12 + 0.88 * (1 - b.res)) : b.type === 'black' ? b.prog : b.L / b.len;
+  const done = b.type === 'white' ? (b.phase === 'build' ? b.ripe * 0.12 : 0.12 + 0.88 * (1 - b.res)) : b.type === 'black' || strip ? b.prog : b.L / b.len;
   ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(30,10,10,.35)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(s.x, s.y, Rg - 17, a0, a0 + sweep); ctx.stroke();
   if (done > 0.005) { ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(s.x, s.y, Rg - 17, a0, a0 + sweep * clamp(done, 0, 1)); ctx.stroke(); }
   ctx.textAlign = 'center'; ctx.font = '800 16px ui-rounded,"Trebuchet MS",system-ui,sans-serif';
   let label = G.hint;
-  if (hair && b.L > 40) label = Math.round(b.L / 6) + ' mm' + (b.mega && b.L > 500 ? ' · it keeps going!' : '');
+  if (strip && b.got > 0) label = b.got + ' plugs';
+  if (!strip && hair && b.L > 40) label = Math.round(b.L / 6) + ' mm' + (b.mega && b.L > 500 ? ' · it keeps going!' : '');
   if (b.type === 'black' && b.prog > 0.1) label = Math.round(b.prog * 100) + '% out';
   if (b.type === 'white' && b.phase === 'flow' && b.res < 0.85) label = G.ml.toFixed(1) + ' ml out';
   const ty = Math.min(H - 26, s.y + Rg + 46);
@@ -1138,7 +1455,10 @@ function drawEffects() {
   for (const f of flyers) {
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
     if (f.kind === 'rope') drawRope(f.len, f.w, f.seed, f.rk);
-    else {
+    else if (f.kind === 'strip') {
+      ctx.fillStyle = '#e2ddca'; ctx.beginPath(); ctx.roundRect(-f.w / 2, -f.h / 2, f.w, f.h, 10); ctx.fill();
+      for (const d of f.dots) { ctx.fillStyle = '#ead67e'; ell(d[0], -d[1], d[2] * 0.55, d[2] * 0.95); ctx.fill(); ctx.fillStyle = '#35230f'; ell(d[0], -d[1] - d[2] * 0.6, d[2] * 0.42, d[2] * 0.36); ctx.fill(); }
+    } else {
       ctx.strokeStyle = '#1f130d'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.moveTo(0, 0); hairTail(0, 0, Math.PI, f.len, 3, 1); ctx.stroke();
       if (f.bulb) { ctx.fillStyle = '#f3ecae'; ell(0, 0, 9, 6); ctx.fill(); ctx.fillStyle = '#c2242a'; ell(3, 1, 3, 2); ctx.fill(); }
@@ -1162,6 +1482,23 @@ function drawEffects() {
     ctx.moveTo(p.x, p.y - r); ctx.quadraticCurveTo(p.x, p.y, p.x + r, p.y); ctx.quadraticCurveTo(p.x, p.y, p.x, p.y + r);
     ctx.quadraticCurveTo(p.x, p.y, p.x - r, p.y); ctx.quadraticCurveTo(p.x, p.y, p.x, p.y - r); ctx.fill();
   }
+  if (G.find) {                                                               // a rare find pops out
+    const F = G.find, k = clamp(F.t / 0.45, 0, 1), e = 1 - Math.pow(1 - k, 3);
+    const x = lerp(F.x, W / 2, e), y = lerp(F.y, H * 0.32, e), a = clamp((2 - F.t) / 0.3, 0, 1);
+    const sc = k < 1 ? e * 1.25 : 1 + 0.06 * Math.sin(F.t * 9);
+    ctx.globalAlpha = a; ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = F.f.w === 1 ? 'rgba(255,215,80,.55)' : 'rgba(255,255,255,.45)';
+    for (let i = 0; i < 10; i++) { const an = i / 10 * TAU + F.t * 1.2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(an - 0.1) * 120 * sc, Math.sin(an - 0.1) * 120 * sc); ctx.lineTo(Math.cos(an + 0.1) * 120 * sc, Math.sin(an + 0.1) * 120 * sc); ctx.fill(); }
+    ctx.fillStyle = '#fffdf8'; ell(0, 0, 56 * sc, 56 * sc); ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+    ctx.font = Math.round(60 * sc) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; ctx.fillText(F.f.e, 0, 4);
+    ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    ctx.font = '900 24px ui-rounded,"Trebuchet MS",system-ui,sans-serif'; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(30,10,10,.75)';
+    const t1 = (F.isNew ? 'NEW FIND: ' : 'FOUND: ') + F.f.n;
+    ctx.strokeText(t1, 0, 96); ctx.fillStyle = F.isNew ? '#ffe14d' : '#fff'; ctx.fillText(t1, 0, 96);
+    ctx.font = '800 17px ui-rounded,"Trebuchet MS",system-ui,sans-serif'; ctx.strokeText('+' + F.f.c + ' coins', 0, 122); ctx.fillStyle = '#ffc02e'; ctx.fillText('+' + F.f.c + ' coins', 0, 122);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
   ctx.textAlign = 'center';
   for (const f of floats) {
     const k = f.t / f.life, sc = k < 0.15 ? lerp(0.4, 1.15, k / 0.15) : 1;
@@ -1180,6 +1517,8 @@ function drawHUD() {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#5d7b78'; ctx.textAlign = 'left'; ctx.font = '700 12px ' + font;
   ctx.fillText('PATIENT ' + G.n, x + 16, y + 19);
+  const hx = x + 28 + ctx.measureText('PATIENT ' + G.n).width;                 // strikes left
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = i < 3 - G.strikes ? '#ff5d73' : '#d5dfd9'; ell(hx + i * 12, y + 18.5, 4.2, 4.2); ctx.fill(); }
   const left = G.patient.list.filter(b => b.state === 'active').length;
   ctx.fillStyle = '#24403e'; ctx.font = '800 17px ' + font; ctx.fillText(left + ' to go', x + 16, y + 38);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ff5d73'; ctx.font = '900 26px ' + font;
@@ -1204,9 +1543,19 @@ function drawHUD() {
   ctx.beginPath(); ctx.moveTo(fx - 6, fy + 8); ctx.quadraticCurveTo(fx, fy + 8 + 6 * m, fx + 6, fy + 8); ctx.stroke();
   ctx.textBaseline = 'alphabetic';
   if (G.state === 'face') {
-    ctx.textAlign = 'center'; ctx.font = '800 17px ' + font;
-    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,50,50,.5)'; ctx.strokeText('Tap a spot to start', W / 2, H - 24);
-    ctx.fillStyle = '#fff'; ctx.fillText('Tap a spot to start', W / 2, H - 24);
+    const cw = Math.min(W - 28, 360), cx = W / 2 - cw / 2, cy = H - 112;         // who they are and what they said
+    ctx.fillStyle = 'rgba(255,253,248,.95)'; ctx.beginPath(); ctx.roundRect(cx, cy, cw, 62, 18); ctx.fill();
+    ctx.textAlign = 'center'; ctx.fillStyle = '#24403e'; ctx.font = '800 16px ' + font; ctx.fillText(G.patient.name, W / 2, cy + 25);
+    ctx.fillStyle = '#5d7b78'; ctx.font = 'italic 600 14px ' + font; ctx.fillText('"' + G.patient.line + '"', W / 2, cy + 47);
+    ctx.font = '800 15px ' + font;
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,50,50,.5)'; ctx.strokeText('Tap a spot to start', W / 2, H - 22);
+    ctx.fillStyle = '#fff'; ctx.fillText('Tap a spot to start', W / 2, H - 22);
+  } else if (G.bubble) {                                                        // what the patient just yelled
+    ctx.font = '800 14px ' + font; ctx.textAlign = 'right';
+    const tw = ctx.measureText(G.bubble.text).width, bx2 = W - 66, by2 = 80, a = clamp(G.bubble.t * 4, 0, 1);
+    ctx.globalAlpha = a; ctx.fillStyle = '#fffdf8'; ctx.beginPath(); ctx.roundRect(bx2 - tw - 24, by2, tw + 24, 34, 15); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx2 - 22, by2 + 2); ctx.lineTo(bx2 + 6, by2 - 12); ctx.lineTo(bx2 - 6, by2 + 6); ctx.fill();
+    ctx.fillStyle = '#24403e'; ctx.fillText(G.bubble.text, bx2 - 12, by2 + 22); ctx.globalAlpha = 1;
   }
 }
 
@@ -1232,20 +1581,23 @@ function draw() {
 
 // ---------- screens ----------
 function showResult() {
+  if (G.stormed) G.strikes++; else G.treated++;
+  const over = G.strikes >= 3, who = G.patient.name;
   const stars = G.stormed ? 0 : (G.perfects / G.total >= 0.75 && G.pain < 40) ? 3 : G.perfects / G.total >= 0.5 ? 2 : 1;
   if (G.score > save.d.best) { save.d.best = G.score; save.put(); }
-  $('rTitle').textContent = G.stormed ? 'Patient ' + G.n + ' stormed out' : 'Patient ' + G.n + ' is glowing';
+  $('rTitle').textContent = over ? 'Clinic closed' : G.stormed ? who + ' stormed out' : who + ' is glowing';
+  $('rNote').textContent = over ? '3 patients walked out. You treated ' + G.treated + '. Run over.' : G.stormed ? 'Strike ' + G.strikes + ' of 3' : '';
   $('rPerf').textContent = G.perfects + ' / ' + G.total;
   $('rFace').textContent = G.faceScore;
   $('rTotal').textContent = G.score;
   $('rBest').textContent = save.d.best;
   $('rMl').textContent = G.ml.toFixed(1) + ' ml';
   $('rHair').textContent = save.d.hair + ' mm';
-  const earned = Math.round((G.faceScore / 15 + stars * 15) * (1 + 0.15 * up('tips')));
+  const earned = Math.round((G.faceScore / 15 + stars * 15) * (1 + 0.15 * up('tips'))) + G.bonus;
   save.d.coins = (save.d.coins | 0) + earned; save.put();
   $('rCoins').textContent = '+' + earned;
   refreshShop();
-  $('next').textContent = G.stormed ? 'Try again' : 'Next patient';
+  $('next').textContent = over ? 'New run' : 'Next patient';
   const els = $('rStars').children;
   for (let i = 0; i < 3; i++) {
     els[i].className = '';
@@ -1253,12 +1605,39 @@ function showResult() {
   }
   $('result').hidden = false;
 }
-$('start').addEventListener('click', () => { A.init(); A.click(); $('title').hidden = true; G.n = 1; G.score = 0; startPatient(); });
+$('start').addEventListener('click', () => { A.init(); A.click(); $('title').hidden = true; G.n = 1; G.score = 0; G.strikes = 0; G.treated = 0; startPatient(); });
 $('next').addEventListener('click', () => {
   A.init(); A.click(); $('result').hidden = true;
-  if (!G.stormed) G.n++;
+  if (G.strikes >= 3) { G.n = 1; G.score = 0; G.strikes = 0; G.treated = 0; } else G.n++;
   startPatient();
 });
+// the specimen shelf
+let shelfFrom = 'title';
+function openShelf(from) {
+  shelfFrom = from; A.init(); A.click();
+  $('fCount').textContent = foundCount();
+  $('fList').innerHTML = FINDS.map(f => {
+    const n = save.d.finds[f.k] | 0;
+    return '<div class="' + (n ? (f.w === 1 ? 'leg' : '') : 'no') + '"><i>' + (n ? f.e : '?') + '</i>' + (n ? f.n + (n > 1 ? ' x' + n : '') : '???') + '</div>';
+  }).join('');
+  $(from).hidden = true; $('shelf').hidden = false;
+}
+$('shelfA').addEventListener('click', () => openShelf('title'));
+$('shelfB').addEventListener('click', () => openShelf('result'));
+$('fDone').addEventListener('click', () => { A.click(); $('shelf').hidden = true; $(shelfFrom).hidden = false; });
+
+// face theme picker on the title card
+function drawLooks() {
+  $('looks').innerHTML = ['Mix'].concat(LOOKS.map(l => l.name)).map((n, i) =>
+    '<button class="chip' + ((save.d.look === i - 1) || (i === 0 && !(save.d.look >= 0)) ? ' on' : '') + '" data-i="' + (i - 1) + '">' + n + '</button>').join('');
+}
+$('looks').addEventListener('click', e => {
+  if (!e.target.dataset || e.target.dataset.i === undefined) return;
+  const i = +e.target.dataset.i; save.d.look = i < 0 ? 'mix' : i; save.put();
+  A.init(); A.click(); drawLooks(); G.patient = newPatient(1);
+});
+drawLooks();
+
 // the shop: draws its rows from the UPS table
 function refreshShop() {
   const c = save.d.coins | 0; let can = false;
