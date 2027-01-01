@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Pop Clinic</title>
+<meta name="claude:search" content="Pop Clinic is a browser arcade game about clearing a cartoon patient's skin. You squeeze whiteheads, press out blackheads and slowly pull ingrown hairs with tweezers, using a pressure gauge to time each one. Bright clinic look with squishy effects, combos, star ratings and a longest-hair record. A satisfying pimple popping game.">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#8fd0cf;touch-action:none;
+    font-family:ui-rounded,"SF Pro Rounded","Nunito","Trebuchet MS",system-ui,sans-serif;
+    -webkit-user-select:none;user-select:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .rb{position:fixed;top:76px;width:44px;height:44px;border-radius:50%;border:0;
+    background:#ffffffd9;color:#24524f;font-family:inherit;font-weight:700;font-size:22px;line-height:1;cursor:pointer;
+    box-shadow:0 3px 0 #0002}
+  .rb:active{transform:translateY(2px);box-shadow:0 1px 0 #0002}
+  #back{left:12px}#mute{right:12px}
+  .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:#0d3b3a99}
+  .ov[hidden],.rb[hidden]{display:none}
+  .card{width:min(380px,100%);background:#fffdf8;border-radius:28px;padding:26px 24px 22px;
+    text-align:center;box-shadow:0 10px 0 #0003;color:#24403e;animation:in .35s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes in{from{transform:scale(.8);opacity:0}}
+  h1{margin:0;font-size:46px;line-height:.95;letter-spacing:-1px;color:#ff5d73;
+    text-shadow:0 4px 0 #ffd7a8}
+  h2{margin:0 0 4px;font-size:26px;color:#24403e}
+  .sub{margin:10px 0 16px;font-size:15px;color:#5d7b78}
+  .how{list-style:none;margin:0 0 18px;padding:0;text-align:left;font-size:15px}
+  .how li{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:2px dashed #e6efe9}
+  .how i{flex:none;width:26px;height:26px;border-radius:50%}
+  .how b{display:block}
+  .how span{color:#5d7b78;font-size:13.5px}
+  .w{background:radial-gradient(circle at 50% 45%,#fffbe0 28%,#e8776a 34%,#f3a99c 70%)}
+  .b{background:radial-gradient(circle,#2e1f14 30%,#d9b59a 36%)}
+  .h{background:radial-gradient(circle,#e8776a 40%,#f6c3b6 75%);position:relative}
+  .h:after{content:"";position:absolute;left:12px;top:-6px;width:2px;height:14px;background:#2a1a12;
+    transform:rotate(25deg);border-radius:2px}
+  .go{width:100%;border:0;border-radius:18px;padding:16px;font-family:inherit;font-weight:800;font-size:20px;line-height:1;color:#fff;
+    background:#ff5d73;box-shadow:0 6px 0 #c93a50;cursor:pointer}
+  .go:active{transform:translateY(4px);box-shadow:0 2px 0 #c93a50}
+  .stars{font-size:54px;letter-spacing:6px;margin:6px 0 10px;height:62px}
+  .stars span{display:inline-block;color:#e3e9e5;transform:scale(.6)}
+  .stars span.on{color:#ffc02e;text-shadow:0 3px 0 #d98a00;animation:star .45s cubic-bezier(.2,1.8,.4,1) forwards}
+  @keyframes star{from{transform:scale(0) rotate(-60deg)}to{transform:scale(1)}}
+  .rows{margin:0 0 18px;font-size:16px}
+  .rows div{display:flex;justify-content:space-between;padding:8px 2px;border-top:2px dashed #e6efe9}
+  .rows b{color:#ff5d73}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="back" class="rb" hidden aria-label="Back to face">&#8249;</button>
+<button id="mute" class="rb" aria-label="Sound on or off">&#9835;</button>
+
+<div id="title" class="ov">
+  <div class="card">
+    <h1>POP<br>CLINIC</h1>
+    <p class="sub">Clear their skin. Don't make them cry.</p>
+    <ul class="how">
+      <li><i class="w"></i><div><b>Whitehead</b><span>Hold to squeeze. Let go in the green.</span></div></li>
+      <li><i class="b"></i><div><b>Blackhead</b><span>Hold and feather. Keep it in the green.</span></div></li>
+      <li><i class="h"></i><div><b>Ingrown hair</b><span>Drag slowly. Too fast and it snaps.</span></div></li>
+    </ul>
+    <button id="start" class="go">Open the clinic</button>
+  </div>
+</div>
+
+<div id="result" class="ov" hidden>
+  <div class="card">
+    <h2 id="rTitle">Patient 1</h2>
+    <div class="stars" id="rStars"><span>&#9733;</span><span>&#9733;</span><span>&#9733;</span></div>
+    <div class="rows">
+      <div><span>Perfect pops</span><b id="rPerf">0 / 0</b></div>
+      <div><span>This face</span><b id="rFace">0</b></div>
+      <div><span>Total score</span><b id="rTotal">0</b></div>
+      <div><span>Best score</span><b id="rBest">0</b></div>
+      <div><span>Longest hair</span><b id="rHair">0 mm</b></div>
+    </div>
+    <button id="next" class="go">Next patient</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   POP CLINIC — one file, no libraries.
+   Sections: helpers · audio · state · patients · input ·
+             update · effects · drawing · screens
+   ============================================================ */
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+const TAU = Math.PI * 2;
+const R = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+let W = 0, H = 0, DPR = 1, base = 1, CY = 0;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  base = Math.min(W / 640, (H - 90) / 800);   // world units -> px when zoom is 1
+  CY = H / 2 + 24;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// saved records (one browser only). Safe if storage is blocked.
+const save = (() => {
+  const d = { best: 0, hair: 0 };
+  try { Object.assign(d, JSON.parse(localStorage.getItem('popclinic') || '{}')); } catch (e) {}
+  return { d, put() { try { localStorage.setItem('popclinic', JSON.stringify(d)); } catch (e) {} } };
+})();
+
+// ---------- audio (all sounds are made in code) ----------
+const A = {
+  ac: null, out: null, buf: null, muted: false, loops: {},
+  init() {
+    if (this.ac) { if (this.ac.state === 'suspended') this.ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      this.ac = new AC();
+      this.out = this.ac.createGain();
+      this.out.gain.value = this.muted ? 0 : 0.8;
+      this.out.connect(this.ac.destination);
+      const n = this.ac.sampleRate;
+      this.buf = this.ac.createBuffer(1, n, n);
+      const d = this.buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { this.ac = null; }
+  },
+  setMuted(m) { this.muted = m; if (this.out) this.out.gain.value = m ? 0 : 0.8; },
+  tone(type, f0, f1, dur, vol, delay = 0) {
+    if (!this.ac) return;
+    const t = this.ac.currentTime + delay, o = this.ac.createOscillator(), g = this.ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + dur + 0.02);
+  },
+  noise(ftype, f0, f1, q, dur, vol, delay = 0) {
+    if (!this.ac) return;
+    const t = this.ac.currentTime + delay, s = this.ac.createBufferSource(),
+      f = this.ac.createBiquadFilter(), g = this.ac.createGain();
+    s.buffer = this.buf; s.loop = true;
+    f.type = ftype; f.Q.value = q; f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.out);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  },
+  // a sound that keeps playing while you hold (squeeze rumble, hair stretch)
+  loop(name, type, freq, vol) {
+    if (!this.ac) return;
+    let L = this.loops[name];
+    if (!L) {
+      const o = this.ac.createOscillator(), g = this.ac.createGain();
+      o.type = type; g.gain.value = 0; o.connect(g); g.connect(this.out); o.start();
+      L = this.loops[name] = { o, g };
+    }
+    const t = this.ac.currentTime;
+    L.o.frequency.setTargetAtTime(freq, t, 0.03);
+    L.g.gain.setTargetAtTime(vol, t, 0.03);
+  },
+  stop(name) {
+    const L = this.loops[name];
+    if (L && this.ac) L.g.gain.setTargetAtTime(0, this.ac.currentTime, 0.03);
+  },
+  stopAll() { for (const k in this.loops) this.stop(k); },
+  pop(big) {
+    this.tone('sine', 520, 70, 0.14, 0.6);
+    this.noise('bandpass', 1800, 500, 1.2, 0.1, 0.5);
+    this.noise('lowpass', 900, 150, 1, 0.35, 0.45, 0.02);
+    if (big) { this.tone('sine', 160, 40, 0.5, 0.6); this.noise('lowpass', 500, 120, 1, 0.9, 0.35, 0.1); }
+  },
+  squish(p) { this.noise('bandpass', 350 + p * 700, 250, 5, 0.07, 0.26); },
+  plop() { this.tone('sine', 300, 90, 0.13, 0.5); this.noise('lowpass', 700, 200, 1, 0.2, 0.3); },
+  pluck() { this.tone('triangle', 1300, 300, 0.09, 0.35); this.tone('sine', 220, 90, 0.12, 0.3); },
+  snap() { this.noise('highpass', 2500, 2500, 0.7, 0.05, 0.5); this.tone('square', 900, 200, 0.08, 0.2); },
+  ouch() { this.tone('sawtooth', 620, 300, 0.3, 0.2); this.tone('sawtooth', 930, 450, 0.3, 0.07); },
+  ding(combo) {
+    const f = 880 * Math.pow(2, Math.min(combo - 1, 12) / 12);
+    this.tone('sine', f, f, 0.5, 0.22); this.tone('sine', f * 1.5, f * 1.5, 0.6, 0.14, 0.06);
+  },
+  tick() { this.tone('sine', 1500, 1500, 0.04, 0.12); },
+  star(i) { const f = 660 * (1 + i * 0.25); this.tone('triangle', f, f, 0.35, 0.25); },
+  click() { this.tone('sine', 700, 500, 0.05, 0.15); },
+  fail() { this.tone('sawtooth', 300, 110, 0.55, 0.2); }
+};
+
+// ---------- game state ----------
+const G = {
+  state: 'title',      // title | face | zoom | result
+  n: 1,                // patient number
+  score: 0, faceScore: 0, combo: 0, pain: 0,
+  perfects: 0, total: 0,
+  patient: null, active: null,
+  holding: false, ptr: { x: 0, y: 0 },
+  t: 0, timeScale: 1, slowT: 0, shake: 0,
+  nextT: -1, resultT: -1, stormed: false,
+  face: { squint: 0, happy: 0, ouch: 0, blink: 0, blinkT: 2 },
+  hint: ''
+};
+const cam = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1 };
+const parts = [], floats = [], splats = [], flyers = [], emitters = [], sparks = [];
+
+const S = () => base * cam.z;                        // world units -> px right now
+let shx = 0, shy = 0;
+const w2s = (x, y) => ({ x: W / 2 + (x - cam.x) * S() + shx, y: CY + (y - cam.y) * S() + shy });
+
+// ---------- patients ----------
+const SKINS = [
+  { a: '#fbdcc4', b: '#f2bfa0', c: '#d9977a' }, { a: '#f3c9a5', b: '#e0a57c', c: '#bd7d58' },
+  { a: '#d9a57c', b: '#c0865c', c: '#98603c' }, { a: '#a9714b', b: '#8d5a38', c: '#6b4026' },
+  { a: '#7a4e33', b: '#643d26', c: '#472a18' }
+];
+const HAIRS = ['#2b1b12', '#4a2c17', '#8a5a2b', '#c9973f', '#1a1a22', '#7a2f1d', '#9aa0a8'];
+const SHIRTS = ['#5b8def', '#ef6b6b', '#4cc38a', '#f2b441', '#9b6bef', '#ff8fb3'];
+
+function findSpot(list, type) {
+  for (let i = 0; i < 500; i++) {
+    let x, y;
+    if (type === 'black' && Math.random() < 0.55) { x = R(-34, 34); y = R(-15, 62); }       // noses get blackheads
+    else if (type === 'hair' && Math.random() < 0.6) { x = R(-150, 150); y = R(120, 262); } // beard area
+    else { x = R(-200, 200); y = R(-200, 265); }
+    const ex = x / 205, ey = (y + 10) / 285;
+    if (ex * ex + ey * ey > 0.86) continue;                       // stay on the face
+    let bad = false;
+    for (const sx of [-1, 1]) { const dx = (x - sx * 95) / 78, dy = (y + 58) / 56; if (dx * dx + dy * dy < 1) bad = true; } // eyes
+    { const dx = x / 100, dy = (y - 152) / 46; if (dx * dx + dy * dy < 1) bad = true; }                                // mouth
+    if (type !== 'black') { const dx = x / 40, dy = (y - 25) / 50; if (dx * dx + dy * dy < 1) bad = true; }
+    for (const o of list) {
+      const min = (type === 'black' && o.type === 'black') ? 34 : 60;
+      if (Math.hypot(o.x - x, o.y - y) < min) bad = true;
+    }
+    if (!bad) return { x, y };
+  }
+  return null;
+}
+
+function makeBlemish(type, mega, lvl, list) {
+  const spot = findSpot(list, type);
+  if (!spot) return null;
+  const b = { type, mega, x: spot.x, y: spot.y, state: 'active', quality: '', seed: R(0, 100),
+    p: 0, heal: 0, blob: 0, pores: [] };
+  if (type === 'white') {
+    b.r = mega ? 17 : R(9, 12.5);
+    const width = mega ? 0.15 : Math.max(0.15, 0.22 - lvl * 0.008);
+    b.lo = R(0.55, 0.74); b.hi = b.lo + width;
+    b.px = mega ? 76 : 54; b.pts = mega ? 400 : 100;
+  } else if (type === 'black') {
+    b.r = mega ? 11 : R(6.5, 8.5);
+    b.lo = 0.42; b.hi = Math.max(0.64, 0.74 - lvl * 0.008);
+    b.prog = 0; b.bruise = 0; b.tickT = 0;
+    b.dur = mega ? 4.6 : R(2.0, 2.7);          // seconds in the green to finish
+    b.wormPx = mega ? 470 : R(190, 270);       // how long the plug is, in px
+    b.px = mega ? 58 : 46; b.pts = mega ? 380 : 120;
+  } else {
+    b.r = R(8, 10.5);
+    b.len = mega ? R(1300, 1900) : R(230, 430); // hair length in px
+    b.L = 0; b.L0 = 0; b.d0 = 0; b.grip = false; b.tens = 0; b.maxT = 0;
+    b.px = 48; b.pts = 100;
+  }
+  for (let i = 0; i < 70; i++) {
+    const a = R(0, TAU), d = R(1.2, 7) * b.r;
+    b.pores.push(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  return b;
+}
+
+function newPatient(n) {
+  const lvl = n - 1;
+  const p = { skin: pick(SKINS), hair: pick(HAIRS), shirt: pick(SHIRTS), style: Math.floor(R(0, 4)), list: [] };
+  const count = Math.min(5 + lvl, 10);
+  const types = ['white', 'black', 'hair', 'white'];
+  while (types.length < count) types.push(pick(['white', 'white', 'black', 'hair']));
+  let megaLeft = n >= 2 ? 1 : 0;                       // one jackpot per face from patient 2
+  for (const t of types) {
+    const mega = megaLeft > 0 && Math.random() < 0.3;
+    const b = makeBlemish(t, mega, lvl, p.list);
+    if (b) { p.list.push(b); if (mega) megaLeft--; }
+  }
+  if (megaLeft > 0 && n >= 2) {                        // guarantee the jackpot
+    const b = makeBlemish(pick(['white', 'hair', 'black']), true, lvl, p.list);
+    if (b) p.list.push(b);
+  }
+  return p;
+}
+
+function startPatient() {
+  G.patient = newPatient(G.n);
+  G.state = 'face'; G.active = null; G.holding = false;
+  G.faceScore = 0; G.pain = 0; G.perfects = 0; G.total = G.patient.list.length;
+  G.stormed = false; G.nextT = -1; G.resultT = -1; G.combo = 0;
+  cam.tx = 0; cam.ty = 0; cam.tz = 1;
+  parts.length = floats.length = splats.length = flyers.length = emitters.length = sparks.length = 0;
+  $('back').hidden = true;
+}
+
+function focus(b) {
+  G.active = b; G.state = 'zoom';
+  cam.tx = b.x; cam.ty = b.y; cam.tz = clamp(b.px / (b.r * base), 2.2, 14);
+  $('back').hidden = false;
+  G.hint = b.type === 'white' ? 'HOLD to squeeze · let go in the green'
+         : b.type === 'black' ? 'HOLD and feather · stay in the green'
+         : 'DRAG the hair out slowly';
+}
+function toFace() {
+  G.state = 'face'; G.active = null; G.holding = false; A.stopAll();
+  cam.tx = 0; cam.ty = 0; cam.tz = 1; $('back').hidden = true;
+}
+
+// ---------- input ----------
+function ptrPos(e) { G.ptr.x = e.clientX; G.ptr.y = e.clientY; }
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); A.init(); ptrPos(e);
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  if (G.state === 'face') {
+    let best = null, bd = 1e9;
+    for (const b of G.patient.list) {
+      if (b.state !== 'active') continue;
+      const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
+      if (d < Math.max(b.r * S() * 2, 34) && d < bd) { best = b; bd = d; }
+    }
+    if (best) { A.click(); focus(best); }
+    return;
+  }
+  if (G.state !== 'zoom' || !G.active || G.active.state !== 'active' || G.nextT >= 0) return;
+  const b = G.active;
+  if (b.type === 'hair') {
+    const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
+    if (d < 70) { b.grip = true; b.L0 = b.L; b.d0 = d; A.tick(); }
+    else say(s.x, s.y - 80, 'Grab it at the bump', '#fff', 18);
+  } else { G.holding = true; b.wasIn = false; }
+});
+cv.addEventListener('pointermove', e => { ptrPos(e); });
+function release() {
+  const b = G.active;
+  if (b && b.state === 'active') {
+    if (b.type === 'hair') b.grip = false;
+    else if (b.type === 'white' && G.holding) {
+      if (b.p >= b.lo && b.p <= b.hi) popWhite(b, 'perfect');
+      else if (b.p > b.hi) popWhite(b, 'ok');
+      else if (b.p > 0.15) { const s = w2s(b.x, b.y); say(s.x, s.y - 110, 'Not yet…', '#fff', 20); }
+    }
+  }
+  G.holding = false; A.stopAll();
+}
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- scoring ----------
+function say(x, y, text, col, size) { floats.push({ x, y, text, col, size, t: 0, life: 1.1 }); }
+
+function resolve(b, q, pts, extra) {
+  const s = w2s(b.x, b.y);
+  b.state = 'done'; b.quality = q; b.heal = 0;
+  G.holding = false; A.stopAll();
+  let gain;
+  if (q === 'perfect') {
+    G.combo++; G.perfects++;
+    gain = Math.round(pts * (1 + (G.combo - 1) * 0.25));
+    A.ding(G.combo); G.face.happy = 1.3; buzz(25);
+    say(s.x, s.y - 120, b.mega ? 'JACKPOT!' : 'PERFECT', '#ffe14d', b.mega ? 44 : 34);
+    if (G.combo > 1) say(s.x, s.y - 84, 'x' + G.combo + ' combo', '#fff', 20);
+  } else if (q === 'ok') {
+    G.combo = 0; gain = Math.round(pts * 0.4); G.pain += 8;
+    say(s.x, s.y - 120, 'Messy', '#ffd0a8', 28);
+  } else {
+    G.combo = 0; gain = Math.round(pts * 0.1); G.pain += 22;
+    A.ouch(); G.face.ouch = 1.2; G.shake = Math.max(G.shake, 10); buzz([30, 40, 30]);
+    say(s.x, s.y - 120, 'OUCH!', '#ff6b6b', 34);
+  }
+  G.score += gain; G.faceScore += gain;
+  say(s.x, s.y - 52, '+' + gain + (extra ? '  ' + extra : ''), '#fff', 22);
+  G.nextT = b.mega && q === 'perfect' ? 1.9 : 1.05;
+  checkStorm();
+}
+function checkStorm() {
+  if (G.pain >= 100 && !G.stormed) {
+    G.pain = 100; G.stormed = true; G.holding = false; A.stopAll(); A.fail();
+    G.face.ouch = 3; if (G.nextT < 0) G.nextT = 0.9;
+    say(W / 2, H / 2 - 40, 'They stormed out!', '#ff6b6b', 30);
+  }
+}
+function advance() {
+  const left = G.patient.list.filter(b => b.state === 'active');
+  if (G.stormed || !left.length) {
+    G.state = 'result'; G.active = null; cam.tx = 0; cam.ty = 0; cam.tz = 1;
+    $('back').hidden = true; G.resultT = 1.1;
+    if (!G.stormed) G.face.happy = 4;
+    return;
+  }
+  left.sort((a, b) => Math.hypot(a.x - cam.x, a.y - cam.y) - Math.hypot(b.x - cam.x, b.y - cam.y));
+  focus(left[0]);
+}
+
+// ---------- the three blemishes ----------
+function burst(x, y, n, speed, blood) {
+  for (let i = 0; i < n; i++) {
+    const a = R(0, TAU), v = R(0.25, 1) * speed;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.45, r: R(3, 8),
+      t: 0, life: R(0.6, 1.2), col: blood && Math.random() < 0.5 ? '#d8352f' : pick(['#fff6c9', '#f6e9a6', '#fffbe6']) });
+  }
+}
+function splat(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const blobs = [];
+    for (let k = 0; k < 6; k++) blobs.push(R(-22, 22), R(-18, 18), R(5, 16));
+    splats.push({ x: x + R(-150, 150), y: y + R(-190, 60), blobs, t: 0, life: R(1.8, 2.8), delay: R(0.05, 0.3) });
+  }
+}
+
+function popWhite(b, q) {
+  const s = w2s(b.x, b.y), good = q === 'perfect', big = b.mega && good;
+  b.blob = 1;
+  A.pop(b.mega);
+  burst(s.x, s.y, (good ? 30 : 16) * (b.mega ? 2.5 : 1), b.mega ? 820 : 620, !good);
+  if (good) {
+    G.slowT = big ? 0.75 : 0.32; splat(s.x, s.y, big ? 6 : 2);
+    flyers.push({ kind: 'worm', x: s.x, y: s.y, vx: R(-140, 140), vy: -R(520, 720), rot: R(-0.3, 0.3), vr: R(-5, 5),
+      len: big ? 150 : 60, w: b.r * S() * 0.42, seed: b.seed, t: 0 });
+    if (big) emitters.push({ x: s.x, y: s.y, t: 0, dur: 1.3, acc: 0 });
+  }
+  G.shake = Math.max(G.shake, b.mega ? 18 : good ? 9 : 6);
+  buzz(b.mega ? 80 : 30);
+  resolve(b, q, b.pts);
+}
+
+function updateWhite(b, dt) {
+  if (G.holding) {
+    b.p += dt * (0.42 + 0.55 * b.p);
+    A.loop('sq', 'triangle', 55 + 120 * b.p, 0.1 + 0.12 * b.p);
+    G.face.squint = Math.max(G.face.squint, b.p * 0.9);
+    const inZone = b.p >= b.lo && b.p <= b.hi;
+    if (inZone && !b.wasIn) { b.wasIn = true; A.tick(); buzz(12); }
+    if (b.p >= 1.12) popWhite(b, 'bad');           // squeezed too hard
+  } else if (b.p > 0) b.p = Math.max(0, b.p - dt * 2.4);
+}
+
+function updateBlack(b, dt) {
+  b.p = clamp(b.p + dt * (G.holding ? 0.95 : -1.25), 0, 1);
+  if (G.holding) {
+    A.loop('sq', 'triangle', 50 + 90 * b.p, 0.06 + 0.1 * b.p);
+    G.face.squint = Math.max(G.face.squint, b.p * 0.8);
+  }
+  if (b.p >= b.lo && b.p <= b.hi) {
+    b.prog += dt / b.dur;
+    b.tickT -= dt;
+    if (b.tickT <= 0) { b.tickT = 0.085; A.squish(b.prog); buzz(6); }
+    if (b.prog >= 1) {
+      const s = w2s(b.x, b.y);
+      A.plop(); if (b.mega) A.pop(true);
+      flyers.push({ kind: 'worm', x: s.x, y: s.y, vx: R(-160, 160), vy: -R(420, 560), rot: 0, vr: R(-4, 4),
+        len: b.wormPx, w: b.r * S() * 0.62, seed: b.seed, t: 0, dark: true });
+      burst(s.x, s.y, b.mega ? 26 : 10, 380, false);
+      const q = b.bruise < 0.3 ? 'perfect' : b.bruise < 1.3 ? 'ok' : 'bad';
+      if (q === 'perfect') { G.slowT = b.mega ? 0.6 : 0.25; splat(s.x, s.y, b.mega ? 4 : 1); }
+      G.shake = Math.max(G.shake, b.mega ? 14 : 6);
+      resolve(b, q, b.pts);
+    }
+  } else if (b.p > b.hi) {                          // pressing too hard hurts
+    b.bruise += dt; G.pain += 13 * dt; G.shake = Math.max(G.shake, 3);
+    G.face.squint = 1; checkStorm();
+  }
+}
+
+function updateHair(b, dt) {
+  if (b.grip && dt > 0) {
+    const s = w2s(b.x, b.y), d = Math.hypot(s.x - G.ptr.x, s.y - G.ptr.y);
+    const nl = Math.max(b.L, b.L0 + (d - b.d0));
+    const rate = (nl - b.L) / dt;
+    const safe = 300 * (0.5 + 0.5 * (0.5 + 0.5 * Math.sin(b.L * 0.018 + b.seed)));  // the hair "catches" in places
+    b.tens = lerp(b.tens, rate / safe, ease(9, dt));
+    b.L = nl; b.maxT = Math.max(b.maxT, b.tens);
+    A.loop('hair', 'sine', 240 + 720 * clamp(b.tens, 0, 1.2), rate > 5 ? 0.05 + 0.1 * clamp(b.tens, 0, 1) : 0);
+    G.face.squint = Math.max(G.face.squint, clamp(b.tens, 0, 1));
+    const mm = Math.round(b.L / 6);
+    if (b.tens > 1.08) {                              // snapped
+      A.snap();
+      flyers.push({ kind: 'hair', x: G.ptr.x, y: G.ptr.y, vx: (G.ptr.x - s.x) * 2, vy: -300, rot: 0, vr: R(-6, 6), len: b.L, t: 0 });
+      b.grip = false; resolve(b, 'bad', b.pts, 'snapped');
+    } else if (b.L >= b.len) {                        // out it comes
+      A.pluck(); if (b.mega) A.pop(true);
+      const dx = (G.ptr.x - s.x) / (d || 1), dy = (G.ptr.y - s.y) / (d || 1);
+      flyers.push({ kind: 'hair', x: G.ptr.x, y: G.ptr.y, vx: dx * 420, vy: dy * 420 - 260, rot: Math.atan2(dy, dx), vr: R(-5, 5),
+        len: b.len, t: 0, bulb: true });
+      burst(s.x, s.y, 6, 260, false);
+      b.grip = false;
+      let extra = mm + ' mm';
+      if (mm > save.d.hair) { save.d.hair = mm; save.put(); extra += ' · RECORD'; }
+      if (b.maxT < 0.8) G.slowT = b.mega ? 0.6 : 0.2;
+      resolve(b, b.maxT < 0.8 ? 'perfect' : 'ok', b.pts + mm * 2, extra);
+    }
+  } else { b.tens = lerp(b.tens, 0, ease(8, dt)); A.stop('hair'); }
+}
+
+// ---------- update ----------
+function update(rdt) {
+  G.t += rdt;
+  if (G.slowT > 0) { G.slowT -= rdt; G.timeScale = 0.2; }
+  else G.timeScale = lerp(G.timeScale, 1, ease(10, rdt));
+  const dt = rdt * G.timeScale;
+
+  const k = ease(7, rdt);
+  cam.x = lerp(cam.x, cam.tx, k); cam.y = lerp(cam.y, cam.ty, k); cam.z = lerp(cam.z, cam.tz, k);
+  G.shake = Math.max(0, G.shake - rdt * 40);
+  shx = R(-1, 1) * G.shake; shy = R(-1, 1) * G.shake;
+
+  const f = G.face;
+  f.squint = lerp(f.squint, 0, ease(6, rdt));
+  f.happy = Math.max(0, f.happy - rdt); f.ouch = Math.max(0, f.ouch - rdt);
+  f.blinkT -= rdt; if (f.blinkT < 0) { f.blink = 0.12; f.blinkT = R(2, 5); }
+  f.blink = Math.max(0, f.blink - rdt);
+  G.pain = Math.max(0, G.pain - rdt * 0.6);
+
+  if (G.patient) for (const b of G.patient.list) if (b.state === 'done') { b.heal += dt; b.blob = Math.max(0, b.blob - dt * 0.5); }
+
+  const b = G.active;
+  if (G.state === 'zoom' && b && b.state === 'active' && G.nextT < 0) {
+    if (b.type === 'white') updateWhite(b, dt);
+    else if (b.type === 'black') updateBlack(b, dt);
+    else updateHair(b, dt);
+  }
+  if (G.nextT >= 0) { G.nextT -= rdt; if (G.nextT < 0) { G.nextT = -1; advance(); } }
+  if (G.resultT >= 0) { G.resultT -= rdt; if (G.resultT < 0) { G.resultT = -1; showResult(); } }
+
+  // effects
+  for (const e of emitters) {
+    e.t += dt; e.acc += dt * 90;
+    while (e.acc > 1) {
+      e.acc--;
+      parts.push({ x: e.x + R(-6, 6), y: e.y, vx: R(-150, 150), vy: -R(500, 950), r: R(4, 9), t: 0, life: R(0.8, 1.3), col: pick(['#fff6c9', '#f6e9a6']) });
+    }
+    if (Math.random() < dt * 14) A.squish(R(0.2, 1));
+  }
+  for (let i = emitters.length - 1; i >= 0; i--) if (emitters[i].t > emitters[i].dur) emitters.splice(i, 1);
+  for (const p of parts) { p.t += dt; p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t > parts[i].life || parts[i].y > H + 40) parts.splice(i, 1);
+  for (const p of flyers) { p.t += dt; p.vy += 1300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; }
+  for (let i = flyers.length - 1; i >= 0; i--) if (flyers[i].y > H + 600 || flyers[i].t > 4) flyers.splice(i, 1);
+  for (const p of splats) { p.t += dt; if (p.t > p.delay) p.y += 14 * dt; }
+  for (let i = splats.length - 1; i >= 0; i--) if (splats[i].t > splats[i].life) splats.splice(i, 1);
+  for (const p of floats) { p.t += rdt; p.y -= 34 * rdt; }
+  for (let i = floats.length - 1; i >= 0; i--) if (floats[i].t > floats[i].life) floats.splice(i, 1);
+  if (G.state === 'result' && !G.stormed && Math.random() < rdt * 10)
+    sparks.push({ x: R(0.12, 0.88) * W, y: R(0.15, 0.8) * H, t: 0, life: R(0.5, 1), r: R(6, 16) });
+  for (const p of sparks) p.t += rdt;
+  for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].t > sparks[i].life) sparks.splice(i, 1);
+}
+
+// ---------- drawing ----------
+function ell(x, y, rx, ry, rot) { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.01, rx), Math.max(0.01, ry), rot || 0, 0, TAU); }
+
+function drawBackdrop() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#c9eee8'); g.addColorStop(1, '#86c9c8');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 2;               // wall tiles
+  const step = 64;
+  for (let x = (W / 2) % step; x < W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 20; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+}
+
+function hairBack(p) {
+  ctx.fillStyle = p.hair;
+  if (p.style === 1) {                                            // long hair behind the head
+    ctx.beginPath(); ctx.moveTo(-262, -150);
+    ctx.bezierCurveTo(-330, 60, -300, 300, -250, 380); ctx.lineTo(250, 380);
+    ctx.bezierCurveTo(300, 300, 330, 60, 262, -150); ctx.closePath(); ctx.fill();
+  } else if (p.style === 3) { ell(0, -170, 330, 270); ctx.fill(); } // big curly hair
+}
+function hairFront(p) {
+  if (p.style === 2) {                                            // nearly bald
+    ctx.strokeStyle = p.hair; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 26, -312); ctx.quadraticCurveTo(i * 40, -350, i * 58 + 10, -336); ctx.stroke(); }
+    return;
+  }
+  ctx.fillStyle = p.hair; ctx.beginPath();
+  ctx.moveTo(-238, -95); ctx.quadraticCurveTo(-200, -235, 0, -232); ctx.quadraticCurveTo(200, -235, 238, -95);
+  ctx.bezierCurveTo(300, -330, 120, -400, 0, -395); ctx.bezierCurveTo(-120, -400, -300, -330, -238, -95);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawFace(p) {
+  const s = p.skin, f = G.face;
+  hairBack(p);
+  ctx.fillStyle = p.shirt; ell(0, 540, 370, 180); ctx.fill();                 // shoulders
+  ctx.fillStyle = s.c; ctx.beginPath(); ctx.roundRect(-80, 220, 160, 210, 50); ctx.fill(); // neck
+  for (const sx of [-1, 1]) {                                                 // ears
+    ctx.fillStyle = s.b; ell(sx * 248, -15, 36, 56); ctx.fill();
+    ctx.fillStyle = s.c; ell(sx * 252, -15, 16, 30); ctx.fill();
+  }
+  const g = ctx.createRadialGradient(-60, -120, 40, 0, -10, 330);
+  g.addColorStop(0, s.a); g.addColorStop(0.75, s.b); g.addColorStop(1, s.c);
+  ctx.fillStyle = g; ell(0, -10, 245, 305); ctx.fill();                       // head
+  for (const sx of [-1, 1]) {                                                 // blush
+    const bg = ctx.createRadialGradient(sx * 150, 85, 0, sx * 150, 85, 75);
+    bg.addColorStop(0, 'rgba(240,90,90,.24)'); bg.addColorStop(1, 'rgba(240,90,90,0)');
+    ctx.fillStyle = bg; ell(sx * 150, 85, 75, 75); ctx.fill();
+  }
+  hairFront(p);
+
+  // eyes
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const worry = Math.max(f.squint, f.ouch > 0 ? 1 : 0);
+  for (const sx of [-1, 1]) {
+    const ex = sx * 95, ey = -58;
+    ctx.strokeStyle = p.hair; ctx.lineWidth = 11;                             // brows
+    ctx.beginPath(); ctx.moveTo(ex + sx * 38, -112 + worry * 8); ctx.lineTo(ex - sx * 34, -114 - worry * 16); ctx.stroke();
+    ctx.strokeStyle = '#3a2520'; ctx.lineWidth = 8;
+    if (f.ouch > 0) {                                                         // > <
+      ctx.beginPath(); ctx.moveTo(ex + sx * 26, ey - 20); ctx.lineTo(ex - sx * 18, ey); ctx.lineTo(ex + sx * 26, ey + 20); ctx.stroke();
+    } else if (f.happy > 0) {                                                 // ^ ^
+      ctx.beginPath(); ctx.arc(ex, ey + 10, 28, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+    } else {
+      const open = f.blink > 0 ? 0.08 : 1 - 0.72 * f.squint;
+      ctx.fillStyle = '#fff'; ell(ex, ey, 34, 26 * open); ctx.fill();
+      ctx.fillStyle = '#3a2520'; ell(ex, ey + 2, 13, Math.min(13, 26 * open)); ctx.fill();
+      if (open > 0.5) { ctx.fillStyle = '#fff'; ell(ex + 5, ey - 4, 4, 4); ctx.fill(); }
+    }
+  }
+  // nose
+  ctx.strokeStyle = s.c; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(0, 34, 26, Math.PI * 0.12, Math.PI * 0.88); ctx.stroke();
+  // mouth
+  if (f.ouch > 0) {
+    ctx.fillStyle = '#5a1a1a'; ell(0, 160, 34, 28); ctx.fill();
+    ctx.fillStyle = '#e8707a'; ell(0, 174, 20, 11); ctx.fill();
+  } else {
+    const m = f.happy > 0 ? 1 : lerp(0.45, -0.7, clamp(Math.max(f.squint, G.pain / 100), 0, 1));
+    ctx.strokeStyle = '#7a2e2e'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(-58, 150); ctx.quadraticCurveTo(0, 150 + 46 * m, 58, 150); ctx.stroke();
+  }
+}
+
+// small red marks left behind after a blemish is done
+function drawDone(b) {
+  const h = clamp(b.heal / 4, 0, 1), bad = b.quality === 'bad';
+  const a = (bad ? 0.55 : 0.4) * (1 - h * (bad ? 0.5 : 0.95));
+  if (a > 0.01) {
+    const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * 2.4);
+    g.addColorStop(0, `rgba(205,50,45,${a})`); g.addColorStop(1, 'rgba(205,50,45,0)');
+    ctx.fillStyle = g; ell(b.x, b.y, b.r * 2.4, b.r * 2.4); ctx.fill();
+  }
+  const ca = bad ? 0.7 : 0.75 * (1 - h);
+  if (ca > 0.02) { ctx.fillStyle = `rgba(120,25,25,${ca})`; ell(b.x, b.y, b.r * (bad ? 0.42 : 0.26), b.r * (bad ? 0.36 : 0.22)); ctx.fill(); }
+  if (b.blob > 0 && b.type === 'white') {                                     // leftover gunk, fades
+    ctx.globalAlpha = clamp(b.blob * 1.5, 0, 1);
+    ctx.fillStyle = '#fbf1bd'; ell(b.x + b.r * 0.3, b.y - b.r * 0.2, b.r * 0.55, b.r * 0.4, 0.5); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawWhite(b, act) {
+  const p = b.p, r = b.r;
+  const inZone = act && p >= b.lo && p <= b.hi;
+  const jx = inZone ? R(-1, 1) * r * 0.05 : 0, jy = inZone ? R(-1, 1) * r * 0.05 : 0;
+  const rr = r * (2.5 + p * 0.7);
+  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, rr);
+  g.addColorStop(0, `rgba(205,45,40,${0.5 + 0.25 * p})`); g.addColorStop(1, 'rgba(205,45,40,0)');
+  ctx.fillStyle = g; ell(b.x, b.y, rr, rr); ctx.fill();
+  ctx.save(); ctx.translate(b.x + jx, b.y + jy); ctx.scale(1 - 0.16 * p, 1 + 0.2 * p);
+  const br = r * (1 + 0.18 * p);
+  g = ctx.createRadialGradient(-br * 0.25, -br * 0.3, 0, 0, 0, br);
+  g.addColorStop(0, '#ffc9b8'); g.addColorStop(0.62, '#e8776a'); g.addColorStop(1, 'rgba(214,72,62,0)');
+  ctx.fillStyle = g; ell(0, 0, br, br); ctx.fill();
+  const hr = r * (0.42 + 0.3 * p);
+  g = ctx.createRadialGradient(-hr * 0.3, -hr * 0.35, 0, 0, 0, hr);
+  g.addColorStop(0, '#fffef2'); g.addColorStop(1, '#efd987');
+  ctx.fillStyle = g; ell(0, 0, hr, hr); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,105,40,.35)'; ctx.lineWidth = r * 0.05; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; ell(-hr * 0.35, -hr * 0.4, hr * 0.22, hr * 0.14, -0.6); ctx.fill();
+  ctx.restore();
+  if (act && p > 0.01) {                                                      // gloved fingertips
+    ctx.globalAlpha = clamp(p * 6, 0, 1);
+    for (const sx of [-1, 1]) {
+      const fx = b.x + sx * r * (3.7 - 1.75 * Math.min(p, 1.1));
+      const fg = ctx.createLinearGradient(fx - r * 0.3, 0, fx + sx * r * 3.5, 0);
+      fg.addColorStop(0, '#b4e6f8'); fg.addColorStop(1, '#5fb0d6');
+      ctx.fillStyle = fg; ell(fx + sx * r * 1.6, b.y + r * 0.25, r * 1.9, r * 1.25, sx * 0.1); ctx.fill();
+      ctx.strokeStyle = '#4a98bf'; ctx.lineWidth = r * 0.1; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// a creamy plug: starts at (0,0) and grows upward. All lengths in current units.
+function drawWorm(len, w, seed, total, dark) {
+  if (len <= 0) return;
+  const pts = [], step = Math.max(w * 0.4, total / 160);
+  for (let d = 0; ; d += step) {
+    const dd = Math.min(d, len), u = len - dd;
+    const lat = Math.sin(u / w * 0.5 + seed) * w * 0.95 * Math.min(1, dd / (w * 2.5));
+    const sag = Math.pow(dd / total, 2) * total;
+    pts.push(lat + sag * 0.3, -dd + sag * 0.32);
+    if (d >= len) break;
+  }
+  const path = (from) => { ctx.beginPath(); ctx.moveTo(pts[from], pts[from + 1]); for (let i = from + 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); };
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  path(0); ctx.strokeStyle = '#b39a58'; ctx.lineWidth = w * 1.14; ctx.stroke();
+  path(0); ctx.strokeStyle = '#f4e8b6'; ctx.lineWidth = w; ctx.stroke();
+  path(0); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = w * 0.28; ctx.stroke();
+  if (dark && pts.length >= 4) {                                              // the dark cap that was at the surface
+    const n = pts.length, from = Math.max(0, n - 2 - 2 * Math.ceil(w * 0.7 / step));
+    path(from); ctx.strokeStyle = '#4b3621'; ctx.lineWidth = w * 0.98; ctx.stroke();
+  }
+}
+
+function drawBlack(b, act) {
+  const r = b.r, p = b.p;
+  let g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.6);
+  const red = 0.22 + (act ? 0.3 * p + Math.min(0.3, b.bruise * 0.3) : 0);
+  g.addColorStop(0, `rgba(205,55,45,${red})`); g.addColorStop(1, 'rgba(205,55,45,0)');
+  ctx.fillStyle = g; ell(b.x, b.y, r * 2.6, r * 2.6); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ell(b.x, b.y, r * 0.66, r * 0.58); ctx.fill();       // pore rim
+  ctx.fillStyle = '#2e1f14'; ell(b.x, b.y, r * 0.5, r * 0.43); ctx.fill();
+  ctx.save(); ctx.translate(b.x, b.y);
+  drawWorm(b.prog * b.wormPx / S(), r * 0.62, b.seed, b.wormPx / S(), true);
+  ctx.restore();
+  if (act) {                                                                  // metal extractor loop
+    const rr = r * (1.45 - 0.12 * p), a = 0.75;
+    ctx.lineCap = 'round';
+    const hx = b.x + Math.cos(a) * rr, hy = b.y + Math.sin(a) * rr;
+    for (const [col, lw] of [['#6d7b86', 0.42], ['#dfe7ec', 0.26]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = r * lw;
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a) * r * 30, hy + Math.sin(a) * r * 30); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.x, b.y, rr, 0, TAU); ctx.stroke();
+    }
+  }
+}
+
+// a loose hair hanging from (x,y). Lengths in current units.
+function hairTail(x, y, ang, len, seed, unit) {
+  const seg = 4 * unit; let a = ang, n = Math.min(700, Math.floor(len / seg));
+  for (let i = 0; i < n; i++) {
+    a += (Math.PI / 2 - a) * 0.06 + Math.sin(i * 0.22 + seed) * 0.2;
+    x += Math.cos(a) * seg; y += Math.sin(a) * seg; ctx.lineTo(x, y);
+  }
+}
+function drawHair(b, act) {
+  const r = b.r, u = 1 / S();
+  const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r * 2.4);
+  g.addColorStop(0, 'rgba(205,45,40,.5)'); g.addColorStop(1, 'rgba(205,45,40,0)');
+  ctx.fillStyle = g; ell(b.x, b.y, r * 2.4, r * 2.4); ctx.fill();
+  const bg = ctx.createRadialGradient(b.x - r * 0.25, b.y - r * 0.3, 0, b.x, b.y, r);
+  bg.addColorStop(0, '#ffc4b2'); bg.addColorStop(0.7, '#e57f70'); bg.addColorStop(1, 'rgba(214,72,62,0)');
+  ctx.fillStyle = bg; ell(b.x, b.y, r, r); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,24,16,.55)'; ctx.lineWidth = r * 0.12; ctx.lineCap = 'round';   // hair curled under the skin
+  const left = clamp(1 - b.L / b.len, 0, 1);
+  ctx.beginPath(); ctx.arc(b.x, b.y + r * 0.12, r * 0.48, Math.PI * 1.1, Math.PI * (1.1 + 1.5 * left)); ctx.stroke();
+  ctx.fillStyle = '#3a1d16'; ell(b.x, b.y, r * 0.16, r * 0.16); ctx.fill();
+  // the hair itself
+  ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = Math.max(2.4 * u, r * 0.1); ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(b.x, b.y);
+  if (act && b.grip) {
+    const t = { x: cam.x + (G.ptr.x - W / 2 - shx) * u, y: cam.y + (G.ptr.y - CY - shy) * u };
+    const d = Math.hypot(t.x - b.x, t.y - b.y), wob = Math.sin(G.t * 60) * clamp(b.tens - 0.6, 0, 1) * 3 * u;
+    ctx.quadraticCurveTo((b.x + t.x) / 2 + wob, (b.y + t.y) / 2 + wob, t.x, t.y);
+    hairTail(t.x, t.y, Math.atan2(t.y - b.y, t.x - b.x), Math.max(0, b.L * u - d), b.seed, u);
+    ctx.stroke();
+    // tweezers
+    const a = Math.atan2(t.y - b.y, t.x - b.x);
+    ctx.lineWidth = 7 * u;
+    for (const side of [-1, 1]) {
+      ctx.strokeStyle = side < 0 ? '#6d7b86' : '#cfd9df';
+      ctx.beginPath(); ctx.moveTo(t.x, t.y);
+      ctx.lineTo(t.x + Math.cos(a + side * 0.13) * 400 * u, t.y + Math.sin(a + side * 0.13) * 400 * u); ctx.stroke();
+    }
+  } else {
+    ctx.lineTo(b.x + r * 0.25, b.y - r * 0.9);                               // the stub you grab
+    hairTail(b.x + r * 0.25, b.y - r * 0.9, -1.2, b.L * u, b.seed, u);
+    ctx.stroke();
+  }
+}
+
+function drawBlemishes() {
+  for (const b of G.patient.list) {
+    const act = b === G.active && G.state === 'zoom';
+    if (act && cam.z > 2) {                                                   // pores show up when you zoom in
+      ctx.fillStyle = 'rgba(60,20,10,.09)';
+      for (let i = 0; i < b.pores.length; i += 2) { ell(b.x + b.pores[i], b.y + b.pores[i + 1], b.r * 0.055, b.r * 0.045); ctx.fill(); }
+    }
+    if (b.state === 'done') { drawDone(b); continue; }
+    if (b.type === 'white') drawWhite(b, act);
+    else if (b.type === 'black') drawBlack(b, act);
+    else drawHair(b, act);
+    if (G.state === 'face') {                                                 // "tap me" ring
+      const k = (G.t * 1.2 + b.seed) % 1;
+      ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - k)})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (1.3 + k * 1.6), 0, TAU); ctx.stroke();
+    }
+  }
+}
+
+function drawGauge(b) {
+  const s = w2s(b.x, b.y), Rg = b.mega ? 122 : 98, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
+  let v, lo, hi, max;
+  if (b.type === 'white') { v = b.p; lo = b.lo; hi = b.hi; max = 1.12; }
+  else if (b.type === 'black') { v = b.p; lo = b.lo; hi = b.hi; max = 1; }
+  else { v = clamp(b.tens, 0, 1.1); lo = 0; hi = 0.75; max = 1.1; }
+  const ang = x => a0 + sweep * clamp(x / max, 0, 1);
+  const inZone = v >= lo && v <= hi && (b.type !== 'hair' || b.grip), over = v > hi;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(20,50,50,.35)'; ctx.lineWidth = 18; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, a0, a0 + sweep); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, a0, a0 + sweep); ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#ff6b6b'; ctx.beginPath(); ctx.arc(s.x, s.y, Rg, ang(hi), a0 + sweep); ctx.stroke();
+  ctx.strokeStyle = inZone ? '#7dffb0' : '#2fd17c'; ctx.lineWidth = inZone ? 16 + Math.sin(G.t * 30) * 2 : 12;
+  ctx.beginPath(); ctx.arc(s.x, s.y, Rg, ang(lo), ang(hi)); ctx.stroke();
+  const a = ang(v), mx = s.x + Math.cos(a) * Rg, my = s.y + Math.sin(a) * Rg;
+  ctx.fillStyle = over ? '#ff3b3b' : '#fff'; ctx.strokeStyle = '#1c3b3a'; ctx.lineWidth = 4;
+  ell(mx, my, 12, 12); ctx.fill(); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.font = '800 16px ui-rounded,"Trebuchet MS",system-ui,sans-serif';
+  let label = G.hint;
+  if (b.type === 'hair' && b.L > 0) label = Math.round(b.L / 6) + ' mm' + (b.mega && b.L > 500 ? ' · it keeps going!' : '');
+  if (b.type === 'black' && b.prog > 0) label = Math.round(b.prog * 100) + '%';
+  const ty = Math.min(H - 26, s.y + Rg + 44);
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,50,50,.55)'; ctx.strokeText(label, W / 2, ty);
+  ctx.fillStyle = '#fff'; ctx.fillText(label, W / 2, ty);
+}
+
+function drawEffects() {
+  for (const p of splats) {                                                   // gunk on the "lens"
+    if (p.t < p.delay) continue;
+    const a = clamp((p.life - p.t) / 0.8, 0, 1), grow = clamp((p.t - p.delay) * 12, 0, 1);
+    ctx.globalAlpha = a * 0.92; ctx.fillStyle = '#fbf2c0';
+    for (let i = 0; i < p.blobs.length; i += 3) { ell(p.x + p.blobs[i], p.y + p.blobs[i + 1] + (i % 2 ? (p.t - p.delay) * 10 : 0), p.blobs[i + 2] * grow, p.blobs[i + 2] * grow * 1.15); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  for (const f of flyers) {
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+    if (f.kind === 'worm') drawWorm(f.len, f.w, f.seed, Math.max(f.len, 200), f.dark);
+    else {
+      ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); hairTail(0, 0, Math.PI, f.len, 3, 1); ctx.stroke();
+      if (f.bulb) { ctx.fillStyle = '#fff6d8'; ell(0, 0, 5, 4); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  for (const p of parts) {
+    const sp = Math.hypot(p.vx, p.vy), st = 1 + Math.min(1.2, sp / 700), k = 1 - p.t / p.life;
+    ctx.fillStyle = p.col; ctx.strokeStyle = 'rgba(110,80,30,.35)'; ctx.lineWidth = 1;
+    ell(p.x, p.y, p.r * st * (0.4 + 0.6 * k), p.r / st * (0.4 + 0.6 * k) + 1, Math.atan2(p.vy, p.vx)); ctx.fill(); ctx.stroke();
+  }
+  for (const p of sparks) {
+    const k = Math.sin(Math.PI * p.t / p.life), r = p.r * k;
+    ctx.fillStyle = '#fff'; ctx.beginPath();
+    ctx.moveTo(p.x, p.y - r); ctx.quadraticCurveTo(p.x, p.y, p.x + r, p.y); ctx.quadraticCurveTo(p.x, p.y, p.x, p.y + r);
+    ctx.quadraticCurveTo(p.x, p.y, p.x - r, p.y); ctx.quadraticCurveTo(p.x, p.y, p.x, p.y - r); ctx.fill();
+  }
+  ctx.textAlign = 'center';
+  for (const f of floats) {
+    const k = f.t / f.life, sc = k < 0.15 ? lerp(0.4, 1.15, k / 0.15) : 1;
+    ctx.globalAlpha = clamp((1 - k) * 3, 0, 1);
+    ctx.font = `900 ${Math.round(f.size * sc)}px ui-rounded,"Trebuchet MS",system-ui,sans-serif`;
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(20,50,50,.7)'; ctx.lineJoin = 'round';
+    ctx.strokeText(f.text, clamp(f.x, 90, W - 90), f.y); ctx.fillStyle = f.col; ctx.fillText(f.text, clamp(f.x, 90, W - 90), f.y);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawHUD() {
+  if (G.state === 'title' || !G.patient) return;
+  const x = 10, y = 10, w = W - 20, h = 56, font = 'ui-rounded,"Trebuchet MS",system-ui,sans-serif';
+  ctx.fillStyle = 'rgba(255,253,248,.93)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 20); ctx.fill();
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#5d7b78'; ctx.textAlign = 'left'; ctx.font = '700 12px ' + font;
+  ctx.fillText('PATIENT ' + G.n, x + 16, y + 19);
+  const left = G.patient.list.filter(b => b.state === 'active').length;
+  ctx.fillStyle = '#24403e'; ctx.font = '800 17px ' + font; ctx.fillText(left + ' to go', x + 16, y + 38);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ff5d73'; ctx.font = '900 26px ' + font;
+  ctx.fillText(String(G.score), W / 2, y + (G.combo > 1 ? 23 : 29));
+  if (G.combo > 1) { ctx.fillStyle = '#f0a500'; ctx.font = '800 13px ' + font; ctx.fillText('x' + G.combo + ' COMBO', W / 2, y + 44); }
+  // pain bar with a tiny face
+  const bw = Math.min(110, w * 0.26), bx = x + w - bw - 52, by = y + 24;
+  ctx.fillStyle = '#e6efe9'; ctx.beginPath(); ctx.roundRect(bx, by, bw, 10, 5); ctx.fill();
+  const pp = clamp(G.pain / 100, 0, 1);
+  if (pp > 0.02) { ctx.fillStyle = pp > 0.7 ? '#ff4d4d' : pp > 0.4 ? '#ffa23a' : '#2fd17c'; ctx.beginPath(); ctx.roundRect(bx, by, Math.max(10, bw * pp), 10, 5); ctx.fill(); }
+  ctx.fillStyle = '#5d7b78'; ctx.font = '700 10px ' + font; ctx.textAlign = 'left'; ctx.fillText('PAIN', bx, by - 9);
+  const fx = x + w - 28, fy = y + 28, f = G.face;
+  ctx.fillStyle = G.patient.skin.b; ell(fx, fy, 17, 17); ctx.fill();
+  ctx.strokeStyle = '#3a2520'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    if (f.ouch > 0) { ctx.moveTo(fx + sx * 9, fy - 7); ctx.lineTo(fx + sx * 4, fy - 3); ctx.lineTo(fx + sx * 9, fy + 1); }
+    else if (f.happy > 0) ctx.arc(fx + sx * 6, fy - 1, 4, Math.PI * 1.1, Math.PI * 1.9);
+    else { ctx.moveTo(fx + sx * 6, fy - 5 + f.squint * 2); ctx.lineTo(fx + sx * 6, fy - 1 - f.squint * 1); }
+    ctx.stroke();
+  }
+  const m = f.ouch > 0 ? -1 : f.happy > 0 ? 1 : lerp(0.6, -0.9, Math.max(pp, f.squint));
+  ctx.beginPath(); ctx.moveTo(fx - 6, fy + 8); ctx.quadraticCurveTo(fx, fy + 8 + 6 * m, fx + 6, fy + 8); ctx.stroke();
+  ctx.textBaseline = 'alphabetic';
+  if (G.state === 'face') {
+    ctx.textAlign = 'center'; ctx.font = '800 17px ' + font;
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,50,50,.5)'; ctx.strokeText('Tap a spot to start', W / 2, H - 24);
+    ctx.fillStyle = '#fff'; ctx.fillText('Tap a spot to start', W / 2, H - 24);
+  }
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawBackdrop();
+  if (G.patient) {
+    const s = S();
+    ctx.setTransform(DPR * s, 0, 0, DPR * s, DPR * (W / 2 - cam.x * s + shx), DPR * (CY - cam.y * s + shy));
+    drawFace(G.patient);
+    drawBlemishes();
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (G.state === 'zoom' && G.active && G.active.state === 'active' && G.nextT < 0) drawGauge(G.active);
+    drawEffects();
+  }
+  drawHUD();
+}
+
+// ---------- screens ----------
+function showResult() {
+  const stars = G.stormed ? 0 : (G.perfects / G.total >= 0.85 && G.pain < 40) ? 3 : G.perfects / G.total >= 0.5 ? 2 : 1;
+  if (G.score > save.d.best) { save.d.best = G.score; save.put(); }
+  $('rTitle').textContent = G.stormed ? 'Patient ' + G.n + ' stormed out' : 'Patient ' + G.n + ' is glowing';
+  $('rPerf').textContent = G.perfects + ' / ' + G.total;
+  $('rFace').textContent = G.faceScore;
+  $('rTotal').textContent = G.score;
+  $('rBest').textContent = save.d.best;
+  $('rHair').textContent = save.d.hair + ' mm';
+  $('next').textContent = G.stormed ? 'Try again' : 'Next patient';
+  const els = $('rStars').children;
+  for (let i = 0; i < 3; i++) {
+    els[i].className = '';
+    if (i < stars) setTimeout(() => { els[i].className = 'on'; A.star(i); }, 350 + i * 320);
+  }
+  $('result').hidden = false;
+}
+$('start').addEventListener('click', () => { A.init(); A.click(); $('title').hidden = true; G.n = 1; G.score = 0; startPatient(); });
+$('next').addEventListener('click', () => {
+  A.init(); A.click(); $('result').hidden = true;
+  if (!G.stormed) G.n++;
+  startPatient();
+});
+$('back').addEventListener('click', () => { A.click(); if (G.nextT < 0) toFace(); });
+$('mute').addEventListener('click', () => { A.init(); A.setMuted(!A.muted); $('mute').style.opacity = A.muted ? 0.45 : 1; });
+
+// a face behind the title card, so the first screen is not empty
+G.patient = newPatient(1);
+
+let last = performance.now();
+function frame(now) {
+  const rdt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(rdt); draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__G = G; window.__cam = cam;   // handy for testing in the console
+</script>
+</body>
+</html>
