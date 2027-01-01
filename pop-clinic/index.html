@@ -399,11 +399,12 @@ function makeBlemish(type, mega, lvl, list, p) {
 
 function newPatient(n) {
   const lvl = n - 1;
-  const look = save.d.look >= 0 && save.d.look < 5 ? save.d.look : Math.floor(R(0, 5));
+  const look = save.d.look >= 0 && save.d.look < LOOKS.length ? save.d.look : Math.floor(R(0, 5));
   const part = n === 2 ? 'bum' : n === 4 ? 'ear' : n >= 5 ? pick(['face', 'face', 'bum', 'ear']) : 'face';   // body part on the table
   const p = { look, part, skin: pick(SKINS), hair: look === 2 ? pick(['#9aa0a8', '#6b6f76', '#4a2c17']) : pick(HAIRS), shirt: pick(SHIRTS),
     style: pick([0, 2, 3]), seed: R(0, 100), eyeBig: pick([-1, 1]), iris: pick(['#6a8f3a', '#3f7fa8', '#8a5a2b', '#b08a2a']),
     flies: pick([0, 1, 1, 2]), jig: 0, bg: makeBg(), list: [] };
+  if (LOOKS[look].art) { p.skin = { a: '#f6c9b6', b: '#efac9a', c: '#c97a6e' }; p.hair = '#4a3a22'; }   // match the painting
   p.name = pick(LOOKS[look].names);
   p.line = part !== 'face' ? pick(LINES[part]) : Math.random() < 0.5 ? pick(LOOKS[look].lines) : pick(LINES.hello);
   const count = Math.min(5 + lvl, part === 'ear' ? 6 : 10);
@@ -997,8 +998,31 @@ const LOOKS = [
   { name: 'Spud',         names: ['Spud', 'Tater', 'Mash', 'Chip'],                               lines: ['I am not a potato.', '...'] },
   { name: 'Grumpy uncle', names: ['Uncle Gary', 'Uncle Keith', 'Uncle Barry', 'Uncle Nev'],       lines: ['Back in my day we used pliers.', 'Just get on with it.'] },
   { name: 'Nervous kid',  names: ['Tyler', 'Jayden', 'Brayden', 'Kayleigh'],                      lines: ['My photos are tomorrow.', 'Please do not post this.'] },
-  { name: 'Diva',         names: ['Chantelle', 'Tiffany', 'Cristal', 'Bianca'],                   lines: ['Do NOT touch the lashes.', 'I am filming this for my followers.'] }
+  { name: 'Diva',         names: ['Chantelle', 'Tiffany', 'Cristal', 'Bianca'],                   lines: ['Do NOT touch the lashes.', 'I am filming this for my followers.'] },
+  { name: 'Painted (test)', names: ['Uncle Gary'],                                                lines: ['Back in my day we used pliers.', 'Just get on with it.'], art: 'gary' }
 ];
+// painted characters: three pictures each (normal, pain, happy), kept beside this page in art/
+const ART = {};
+for (const L of LOOKS) if (L.art) { ART[L.art] = {}; for (const m of ['neutral', 'pain', 'happy']) { const im = new Image(); im.src = 'art/' + L.art + '_' + m + '.jpg'; ART[L.art][m] = im; } }
+function drawPainted(p) {
+  const f = G.face, set = ART[LOOKS[p.look].art], im = set[f.ouch > 0 ? 'pain' : f.happy > 0 ? 'happy' : 'neutral'];
+  if (!im.complete || !im.naturalWidth) return false;
+  const x0 = -328, y0 = -365, w = 657, h = 876, iw = im.naturalWidth, ih = im.naturalHeight;
+  const j = f.squint > 0.3 ? R(-1, 1) * f.squint * 3 : 0;                      // shakes while you squeeze
+  if (!set.tile) {                                                             // a tile of the painted wall, to fill the rest of the screen
+    const n = set.neutral, tw = Math.round(n.naturalWidth * 0.06), th = Math.round(n.naturalHeight * 0.28);
+    const c = document.createElement('canvas'); c.width = tw * 2; c.height = th * 2; const x = c.getContext('2d');
+    for (const [fx, fy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {                  // mirrored copies, so the tile has no seams
+      x.save(); x.translate(fx ? tw * 2 : 0, fy ? th * 2 : 0); x.scale(fx ? -1 : 1, fy ? -1 : 1); x.drawImage(n, 0, 0, tw, th, 0, 0, tw, th); x.restore();
+    }
+    set.tile = ctx.createPattern(c, 'repeat');
+  }
+  const k = w / iw;
+  ctx.save(); ctx.translate(x0, y0); ctx.scale(k, k); ctx.fillStyle = set.tile; ctx.fillRect(-1400 / k, -1400 / k, 3400 / k, 3400 / k); ctx.restore();
+  ctx.drawImage(im, 0, ih - 4, iw, 4, x0, y0 + h - 2, w, 1000);                // the singlet carries on down
+  ctx.drawImage(im, x0 + j, y0 + j, w, h);
+  return true;
+}
 const LINES = {
   hello: ['It is just a freckle.', 'I have a date in an hour.', 'Mum said do not pick it.', 'Be gentle. I bruise like a peach.', 'It has its own heartbeat.', 'Is it meant to throb?'],
   bum: ['Is it bad? Do not tell me.', 'I sat on something.', 'No photos.', 'I can not sit down.', 'Warm your hands first.'],
@@ -1236,6 +1260,7 @@ function mouthDraw(p, o) {
 }
 
 function drawFace(p) {
+  if (LOOKS[p.look].art && drawPainted(p)) return;
   const s = p.skin, f = G.face, k = p.look, t = G.t;
   const worry = Math.max(f.squint, f.ouch > 0 ? 1 : 0);
   hairBack(p);
